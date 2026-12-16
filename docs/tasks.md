@@ -25,3 +25,4 @@ No project-local EARS validator or SPEAR state helper exists in this repository.
 - [x] REVIEW-refine follow-up: four Codacy findings on dd254f4 resolved with named minute/hour constants and deduplicated permission/warzone test constants. Behavior unchanged; clean verify passes 41 tests. CI approval attempted for Teleport Build/Sentinel and Hub verification; GitHub rejected all three because repository admin rights are required. Hosted analysis on the new head remains a separate gate.
 
 - [x] RET-008 (2026-12-15, fork): carry the quiet-first-join behavior forward onto current main, prove failures on unchanged code, preserve the existing RTP permission and rank policies through YAML migration, and cover ordinary, higher, and unlimited allowances. See verification.md for local evidence.
+- [x] RET-008 follow-up: revalidate the right to complete a pending RTP when a newcomer window expires or command access changes during warmup. Do not alter general teleport behavior.

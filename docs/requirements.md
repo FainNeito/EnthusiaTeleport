@@ -5,6 +5,8 @@ WHEN an eligible newcomer has no successful RTP uses THE SYSTEM SHALL keep the R
 
 WHEN loading the RTP rank map THE SYSTEM SHALL honor full integer permission paths, including higher and unlimited limits, without automatically adding grants to an existing custom or empty policy. The separate home policy is not changed. Existing command permissions, counts, region safety checks and default-off settings remain authoritative.
 
+WHEN the pending RTP executes THE SYSTEM SHALL recheck command permission, remaining allowance and excluded regions before moving or incrementing the successful-use counter.
+
 ## RET-006 - Survival entry and first-home guidance
 WHEN an opted-in onboarding installation receives a first backend join with enabled RTP and permission THE SYSTEM SHALL show a readable Start Survival action executing the existing `/rtp` command.
 

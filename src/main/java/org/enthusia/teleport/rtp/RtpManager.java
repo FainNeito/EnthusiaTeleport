@@ -321,6 +321,11 @@ public class RtpManager {
         }
 
         rememberRecent(destination);
+        startRtpWarmup(player, destination);
+        search.requestRemoval("rtp.completed");
+    }
+
+    void startRtpWarmup(Player player, Location destination) {
         plugin.getTeleportManager().startTeleportGuarded(
                 player,
                 destination,
@@ -328,9 +333,9 @@ public class RtpManager {
                 null,
                 "teleport.warmup-start",
                 () -> recordSuccessfulRtp(player),
-                regionGuard::allows
+                // The first-day allowance or a permission can lapse during warmup.
+                point -> player.hasPermission("enthusia.teleport.rtp") && canUse(player) && regionGuard.allows(point)
         );
-        search.requestRemoval("rtp.completed");
     }
 
     void recordSuccessfulRtp(Player player) {
