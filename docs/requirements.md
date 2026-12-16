@@ -1,5 +1,11 @@
 # Newcomer RTP pilot requirements
 
+WHEN a stock retention prompt, newcomer RTP bar or RTP feedback message is displayed THE SYSTEM SHALL use the Enthusia cream, gold and crimson palette without changing visible wording, placeholders or click behavior.
+
+WHEN an operator has customized or blanked any retention message THE SYSTEM SHALL keep that override and not rewrite saved values when applying the stock theme.
+
+WHEN ordinary teleport commands share templates with RTP THE SYSTEM SHALL retain their existing messages and behavior. Only the RTP path uses the retention theme.
+
 ## RET-008 - Quiet discovery without overriding established rank policy
 WHEN an eligible newcomer has no successful RTP uses THE SYSTEM SHALL keep the RTP bar hidden, including after an unsuccessful attempt, while leaving the opt-in Start Survival hint available.
 

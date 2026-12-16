@@ -119,3 +119,9 @@ Overworld, the player respawned beside the anchor with three charges left.
 - Candidate: Maven 3.9.16 offline clean verify (JDK 23, Java 21 target), 88 tests passed, zero skipped. Real YAML round trips exercise all eight permission combinations both inside and outside the newcomer window, an absent map, explicitly empty/custom policies, malformed entries and a second load. Notice tests cover zero successes, remaining count, same-UUID rejoin and cleanup.
 - Not a release: command permission defaults and pilot switches are unchanged. Check previously auto-added rank nodes against operator intent before rollout. Native appearance, permissions, actual deployment and production gameplay are distinct gates.
 - Execution-time follow-up: both revocation and expiry during the five-second warmup reached Player.teleport before the fix. After the fix the scheduled callback cancels before moving, without recording success or incrementing usage. Unavailable protected regions still cancel. Full clean verify: 90 passed, zero skipped.
+
+## RET-009: retention message palette (2026-12-15, fork only)
+
+- Red on unchanged #4: the initial hint and visible bar both failed their new palette assertions; 13 other focused cases passed.
+- Maven 3.9.16 offline clean verify on JDK 21: 101 tests passed, zero errors/failures/skips. Tested visible text and placeholder parity across all 23 templates, command click/suggest actions, stored stock and custom/empty templates, and RTP-only color routing across scheduled, cancelled and instant guarded teleports.
+- Stock styles apply at display time. Existing messages, allow/deny rules, pilot switches and production settings are not migrated. Manually configured values are preserved whenever they differ from the original bundled template.

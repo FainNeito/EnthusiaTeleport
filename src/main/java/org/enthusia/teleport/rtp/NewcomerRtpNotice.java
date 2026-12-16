@@ -12,10 +12,12 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.config.PluginConfig;
+import org.enthusia.teleport.util.RetentionTheme;
 
 /** Main-thread UI adapter. Never writes protection state or the shared action bar. */
 @SuppressWarnings("PMD.UseConcurrentHashMap") // TaskCoordinator and Paper events access this only on the main thread.
 public final class NewcomerRtpNotice implements Listener {
+    private static final String TITLE_KEY = "rtp.newcomer-boss-bar";
     private static final long SECONDS_PER_MINUTE = 60L;
     private static final long SECONDS_PER_HOUR = 3600L;
     private final EnthusiaTeleportPlugin plugin;
@@ -54,16 +56,16 @@ public final class NewcomerRtpNotice implements Listener {
             remove(player.getUniqueId());
             return;
         }
-        String template = plugin.getMessages().rawOr("rtp.newcomer-boss-bar",
-                "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}");
+        String template = plugin.getMessages().rawOr(TITLE_KEY, RetentionTheme.stockTemplate(TITLE_KEY));
         if (template.isBlank()) {
             remove(player.getUniqueId());
             return;
         }
-        var title = LegacyComponentSerializer.legacyAmpersand().deserialize(template
+        String themed = RetentionTheme.theme(TITLE_KEY, template);
+        var title = LegacyComponentSerializer.legacyAmpersand().deserialize(themed
                 .replace("{remaining}", limit < 0 ? "unlimited" : (limit - used) + " left")
                 .replace("{time}", remainingTime(newcomer, player.getFirstPlayed(), now)));
-        show(player, title);
+        show(player, title, themed.equals(template) ? BossBar.Color.GREEN : BossBar.Color.RED);
     }
 
     private boolean eligible(Player player, PluginConfig.RtpSettings settings, long now) {
@@ -90,22 +92,25 @@ public final class NewcomerRtpNotice implements Listener {
         return seconds + "s";
     }
 
-    private void show(Player player, net.kyori.adventure.text.Component title) {
+    private void show(Player player, net.kyori.adventure.text.Component title, BossBar.Color color) {
         Display display = displays.get(player.getUniqueId());
         if (display != null && display.player() != player) {
             remove(player.getUniqueId());
-            create(player, title);
+            create(player, title, color);
             return;
         }
         if (display == null) {
-            create(player, title);
+            create(player, title, color);
         } else {
             display.bar().name(title);
+            if (display.bar().color() != color) {
+                display.bar().color(color);
+            }
         }
     }
 
-    private void create(Player player, net.kyori.adventure.text.Component title) {
-        BossBar bar = BossBar.bossBar(title, 1.0f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
+    private void create(Player player, net.kyori.adventure.text.Component title, BossBar.Color color) {
+        BossBar bar = BossBar.bossBar(title, 1.0f, color, BossBar.Overlay.PROGRESS);
         displays.put(player.getUniqueId(), new Display(player, bar));
         player.showBossBar(bar);
     }

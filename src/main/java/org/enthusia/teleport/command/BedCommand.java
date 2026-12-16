@@ -144,9 +144,9 @@ public class BedCommand implements CommandExecutor, Listener {
                 sendOverLimit(player);
             } else if (player.hasPermission("enthusia.teleport.bed")
                     && !player.getPersistentDataContainer().has(BED_TIP_SEEN, PersistentDataType.BYTE)) {
-                plugin.getMessages().send(player, "bed.setup-tip");
+                plugin.getMessages().sendRetention(player, "bed.setup-tip");
                 if (plugin.getPluginConfigManager().current().spawn().respawnOverrideEnabled()) {
-                    plugin.getMessages().send(player, "respawn.help");
+                    plugin.getMessages().sendRetention(player, "respawn.help");
                 }
                 player.getPersistentDataContainer().set(BED_TIP_SEEN, PersistentDataType.BYTE, (byte) 1);
             }

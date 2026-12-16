@@ -4,6 +4,7 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
+import org.enthusia.teleport.util.RetentionTheme;
 
 /** Main-thread prompts only: never creates a home or invokes a command directly. */
 public final class SurvivalOnboarding {
@@ -19,9 +20,7 @@ public final class SurvivalOnboarding {
                 || !plugin.getRtpManager().canUse(player)) {
             return;
         }
-        send(player, "onboarding.start-survival",
-                "&a&l[Start Survival] &fUse /rtp to find wilderness and build a home.",
-                ClickEvent.runCommand("/rtp"));
+        send(player, "onboarding.start-survival", ClickEvent.runCommand("/rtp"));
     }
 
     public void firstSuccessfulRtp(Player player, long now) {
@@ -31,9 +30,7 @@ public final class SurvivalOnboarding {
                 || plugin.getHomeManager().getHomeLimit(player) <= 0) {
             return;
         }
-        send(player, "onboarding.first-home",
-                "&aFound a place you like? &fUse &e/sethome base &fto save it, then &e/home base &fto return. &7You can explore first.",
-                ClickEvent.suggestCommand("/sethome base"));
+        send(player, "onboarding.first-home", ClickEvent.suggestCommand("/sethome base"));
     }
 
     private boolean withinFirstDay(long first, long now) {
@@ -44,10 +41,11 @@ public final class SurvivalOnboarding {
         return plugin.getConfig().getBoolean("onboarding.enabled", false);
     }
 
-    private void send(Player player, String key, String fallback, ClickEvent click) {
-        String message = plugin.getMessages().rawOr(key, fallback);
+    private void send(Player player, String key, ClickEvent click) {
+        String message = plugin.getMessages().rawOr(key, RetentionTheme.stockTemplate(key));
         if (!message.isBlank()) {
-            player.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message).clickEvent(click));
+            player.sendMessage(LegacyComponentSerializer.legacyAmpersand()
+                    .deserialize(RetentionTheme.theme(key, message)).clickEvent(click));
         }
     }
 }

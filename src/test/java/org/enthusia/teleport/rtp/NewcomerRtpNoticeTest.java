@@ -23,6 +23,7 @@ final class NewcomerRtpNoticeTest {
     private PluginConfig.RtpSettings settings;
     private Player player;
     private RtpManager rtp;
+    private Messages messages;
 
     @BeforeEach
     void setUp() {
@@ -32,7 +33,7 @@ final class NewcomerRtpNoticeTest {
         settings = mock(PluginConfig.RtpSettings.class);
         player = mock(Player.class);
         rtp = mock(RtpManager.class);
-        var messages = mock(Messages.class);
+        messages = mock(Messages.class);
         when(plugin.getPluginConfigManager()).thenReturn(manager);
         when(plugin.getRtpManager()).thenReturn(rtp);
         when(plugin.getMessages()).thenReturn(messages);
@@ -62,6 +63,33 @@ final class NewcomerRtpNoticeTest {
         when(rtp.getUses(player.getUniqueId())).thenReturn(0);
         notice.refresh(player, FIRST + 3000);
         verify(player).hideBossBar(any());
+    }
+
+    @Test
+    void stockTitleKeepsItsWordsAndColorsImportantValues() {
+        notice.refresh(player, FIRST);
+        var capture = ArgumentCaptor.forClass(BossBar.class);
+        verify(player).showBossBar(capture.capture());
+        var bar = capture.getValue();
+        assertEquals(BossBar.Color.RED, bar.color());
+        assertEquals(LegacyComponentSerializer.legacyAmpersand().deserialize(
+            "&#FFCF1FWilderness RTPs: &#FFF6E02 left &#AD914B| &#FFCF1F/rtp &#AD914B| &#FFF6E0Newcomer window: &#F2D88724h 0m"),
+            bar.name());
+    }
+
+    @Test
+    void customAndBlankBarTemplatesKeepPriorColorsAndSuppression() {
+        when(messages.rawOr(eq("rtp.newcomer-boss-bar"), anyString()))
+                .thenReturn("&dCustom {remaining} &9[ {time} ]");
+        notice.refresh(player, FIRST);
+        var capture = ArgumentCaptor.forClass(BossBar.class);
+        verify(player).showBossBar(capture.capture());
+        var bar = capture.getValue();
+        assertEquals(BossBar.Color.GREEN, bar.color());
+        assertEquals(LegacyComponentSerializer.legacyAmpersand().deserialize("&dCustom 2 left &9[ 24h 0m ]"), bar.name());
+        when(messages.rawOr(eq("rtp.newcomer-boss-bar"), anyString())).thenReturn("");
+        notice.refresh(player, FIRST);
+        verify(player).hideBossBar(bar);
     }
 
     @Test

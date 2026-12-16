@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
@@ -101,6 +102,32 @@ final class SurvivalOnboardingTest {
         yaml.set("onboarding.enabled", false);
         onboarding.firstSuccessfulRtp(player, now);
         verify(player, never()).sendMessage(any(Component.class));
+    }
+
+    @Test
+    void stockStartActionUsesCrimsonBracketsAndBoldGoldLabelWithCreamCopy() {
+        onboarding.firstJoin(player);
+        var capture = ArgumentCaptor.forClass(Component.class);
+        verify(player).sendMessage(capture.capture());
+        var message = capture.getValue();
+        assertEquals(ClickEvent.runCommand("/rtp"), message.clickEvent());
+        var expected = LegacyComponentSerializer.legacyAmpersand().deserialize(
+                "&#C0261D&l[&#FFCF1F&lStart Survival&#C0261D&l] &#FFF6E0Use &#FFCF1F/rtp&#FFF6E0 to find wilderness and build a home.")
+                .clickEvent(ClickEvent.runCommand("/rtp"));
+        assertEquals(expected, message);
+    }
+
+    @Test
+    void customStartActionAndBlankHomeHintKeepTheirOriginalBehavior() {
+        var messages = plugin.getMessages();
+        when(messages.rawOr(eq("onboarding.start-survival"), anyString())).thenReturn("&d&l[Custom] &fTry /rtp.");
+        when(messages.rawOr(eq("onboarding.first-home"), anyString())).thenReturn("  ");
+        onboarding.firstJoin(player);
+        onboarding.firstSuccessfulRtp(player, System.currentTimeMillis());
+        var capture = ArgumentCaptor.forClass(Component.class);
+        verify(player).sendMessage(capture.capture());
+        assertEquals(LegacyComponentSerializer.legacyAmpersand().deserialize("&d&l[Custom] &fTry /rtp.")
+                .clickEvent(ClickEvent.runCommand("/rtp")), capture.getValue());
     }
 
     @Test

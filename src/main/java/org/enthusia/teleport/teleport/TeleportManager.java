@@ -50,11 +50,21 @@ public final class TeleportManager implements TeleportApi, Listener {
         final boolean bypassCooldown;
         final boolean bypassWarmup;
         final boolean recordBack;
+        private final Feedback feedback;
 
         private TeleportFlags(boolean bypassCooldown, boolean bypassWarmup, boolean recordBack) {
+            this(bypassCooldown, bypassWarmup, recordBack, Feedback.STANDARD);
+        }
+
+        private TeleportFlags(boolean bypassCooldown, boolean bypassWarmup, boolean recordBack, Feedback feedback) {
             this.bypassCooldown = bypassCooldown;
             this.bypassWarmup = bypassWarmup;
             this.recordBack = recordBack;
+            this.feedback = feedback;
+        }
+
+        private static TeleportFlags retention() {
+            return new TeleportFlags(false, false, true, Feedback.RETENTION);
         }
 
         public static TeleportFlags standard() {
@@ -70,6 +80,8 @@ public final class TeleportManager implements TeleportApi, Listener {
         }
     }
 
+    private enum Feedback { STANDARD, RETENTION }
+
     private static class ActiveTeleport {
         private final UUID playerId;
         private final Location origin;
@@ -77,19 +89,22 @@ public final class TeleportManager implements TeleportApi, Listener {
         private final Player anchor;
         private final Runnable onSuccess;
         private final boolean cancelOnAnchorCombat;
+        private final Feedback feedback;
 
         private ActiveTeleport(UUID playerId,
                                Location origin,
                                BukkitTask task,
                                Player anchor,
                                Runnable onSuccess,
-                               boolean cancelOnAnchorCombat) {
+                               boolean cancelOnAnchorCombat,
+                               Feedback feedback) {
             this.playerId = playerId;
             this.origin = origin;
             this.task = task;
             this.anchor = anchor;
             this.onSuccess = onSuccess;
             this.cancelOnAnchorCombat = cancelOnAnchorCombat;
+            this.feedback = feedback;
         }
     }
 
@@ -240,10 +255,15 @@ public final class TeleportManager implements TeleportApi, Listener {
     }
 
     public boolean checkAndNotifyCooldown(Player player) {
+        return checkAndNotifyCooldown(player, Feedback.STANDARD);
+    }
+
+    private boolean checkAndNotifyCooldown(Player player, Feedback feedback) {
         if (hasBypassTeleport(player) || !isOnCooldown(player)) {
             return false;
         }
-        messages.send(player, "teleport.cooldown-active", Map.of("seconds", Long.toString(getCooldownRemaining(player))));
+        sendFeedback(player, feedback, "teleport.cooldown-active",
+                Map.of("seconds", Long.toString(getCooldownRemaining(player))));
         return true;
     }
 
@@ -255,7 +275,14 @@ public final class TeleportManager implements TeleportApi, Listener {
         startTeleport(player, target, useSafeSearch, anchor, warmupKey, onSuccess, TeleportFlags.standard());
     }
 
-    /** Revalidates an RTP-specific destination at instant execution or warmup completion. */
+    /** Uses the same guarded teleport flow as other destinations, with RTP-specific feedback. */
+    public void startRtpTeleport(Player player, Location target, Runnable onSuccess,
+                                 java.util.function.Predicate<Location> destinationAllowed) {
+        startTeleport(player, () -> destinationAllowed.test(target) ? target : null,
+                false, null, "teleport.warmup-start", onSuccess, TeleportFlags.retention());
+    }
+
+    /** Revalidates a guarded destination at instant execution or warmup completion. */
     public void startTeleportGuarded(Player player, Location target, boolean useSafeSearch, Player anchor,
                                      String warmupKey, Runnable onSuccess,
                                      java.util.function.Predicate<Location> destinationAllowed) {
@@ -341,7 +368,8 @@ public final class TeleportManager implements TeleportApi, Listener {
         boolean bypassWarmup = bypassAll || flags.bypassWarmup;
         double warmup = bypassWarmup ? 0.0D : getEffectiveWarmupSeconds(player.getUniqueId());
         if (warmup <= INSTANT_WARMUP_THRESHOLD_SECONDS) {
-            completeTeleport(player, targetSupplier.get(), useSafeSearch, anchor, !bypassCooldown, flags.recordBack, onSuccess);
+            completeTeleport(player, targetSupplier.get(), useSafeSearch, anchor,
+                    !bypassCooldown, flags.recordBack, onSuccess, flags.feedback);
             return;
         }
 
@@ -354,12 +382,12 @@ public final class TeleportManager implements TeleportApi, Listener {
             return true;
         }
         if (isCombatBlocked(player)) {
-            messages.send(player, "teleport.combat-blocked");
+            sendFeedback(player, flags.feedback, "teleport.combat-blocked");
             return true;
         }
         boolean bypassAll = hasBypassTeleport(player);
         boolean bypassCooldown = bypassAll || flags.bypassCooldown;
-        return !bypassCooldown && checkAndNotifyCooldown(player);
+        return !bypassCooldown && checkAndNotifyCooldown(player, flags.feedback);
     }
 
     private boolean isCombatBlocked(Player player) {
@@ -387,7 +415,8 @@ public final class TeleportManager implements TeleportApi, Listener {
                                 double warmup,
                                 boolean cancelOnAnchorCombat) {
         cancelTeleport(player.getUniqueId(), null);
-        messages.send(player, warmupKey, Map.of("seconds", String.format(java.util.Locale.US, "%.1f", warmup)));
+        sendFeedback(player, flags.feedback, warmupKey,
+                Map.of("seconds", String.format(java.util.Locale.US, "%.1f", warmup)));
 
         Location origin = player.getLocation().clone();
         BukkitTask task = new BukkitRunnable() {
@@ -418,12 +447,13 @@ public final class TeleportManager implements TeleportApi, Listener {
                     return;
                 }
                 Location liveTarget = targetSupplier.get();
-                completeTeleport(player, liveTarget, useSafeSearch, anchor, !bypassCooldown, flags.recordBack, active.onSuccess);
+                completeTeleport(player, liveTarget, useSafeSearch, anchor,
+                        !bypassCooldown, flags.recordBack, active.onSuccess, active.feedback);
             }
         }.runTaskLater(plugin, (long) Math.ceil(warmup * TICKS_PER_SECOND));
 
         activeTeleports.put(player.getUniqueId(), new ActiveTeleport(
-                player.getUniqueId(), origin, task, anchor, onSuccess, cancelOnAnchorCombat));
+                player.getUniqueId(), origin, task, anchor, onSuccess, cancelOnAnchorCombat, flags.feedback));
     }
 
     private void completeTeleport(Player player,
@@ -432,8 +462,9 @@ public final class TeleportManager implements TeleportApi, Listener {
                                   Player anchor,
                                   boolean applyCooldown,
                                   boolean recordBack,
-                                  Runnable onSuccess) {
-        if (doTeleport(player, target, useSafeSearch, anchor, applyCooldown, recordBack) && onSuccess != null) {
+                                  Runnable onSuccess,
+                                  Feedback feedback) {
+        if (doTeleport(player, target, useSafeSearch, anchor, applyCooldown, recordBack, feedback) && onSuccess != null) {
             onSuccess.run();
         }
     }
@@ -455,19 +486,19 @@ public final class TeleportManager implements TeleportApi, Listener {
 
         switch (reason) {
             case EXTERNAL_STATE_CHANGE, DUEL_SPECTATE -> {
-                messages.send(player, "teleport.cancelled-external-state");
+                sendFeedback(player, active.feedback, "teleport.cancelled-external-state");
                 notifyAnchor(active, "teleport.cancelled-external-state-other", player);
             }
             case MOVE -> {
-                messages.send(player, "teleport.warmup-cancelled-move");
+                sendFeedback(player, active.feedback, "teleport.warmup-cancelled-move");
                 notifyAnchor(active, "teleport.warmup-cancelled-move-other", player);
             }
             case DAMAGE -> {
-                messages.send(player, "teleport.warmup-cancelled-damage");
+                sendFeedback(player, active.feedback, "teleport.warmup-cancelled-damage");
                 notifyAnchor(active, "teleport.warmup-cancelled-damage-other", player);
             }
             case COMBAT -> {
-                messages.send(player, "teleport.warmup-cancelled-combat");
+                sendFeedback(player, active.feedback, "teleport.warmup-cancelled-combat");
                 notifyAnchor(active, "teleport.warmup-cancelled-combat-other", player);
             }
             case ANCHOR_COMBAT -> {
@@ -476,15 +507,15 @@ public final class TeleportManager implements TeleportApi, Listener {
                             Map.of("player", active.anchor.getName()));
                     notifyAnchor(active, "teleport.warmup-cancelled-anchor-combat-other", player);
                 } else {
-                    messages.send(player, "teleport.warmup-cancelled-combat");
+                    sendFeedback(player, active.feedback, "teleport.warmup-cancelled-combat");
                 }
             }
             case DISCONNECT -> {
-                messages.send(player, "teleport.warmup-cancelled-disconnect");
+                sendFeedback(player, active.feedback, "teleport.warmup-cancelled-disconnect");
                 notifyAnchor(active, "teleport.warmup-cancelled-disconnect-other", player);
             }
             case RELOAD, DISABLE -> {
-                messages.send(player, "teleport.cancelled-reload");
+                sendFeedback(player, active.feedback, "teleport.cancelled-reload");
                 notifyAnchor(active, "teleport.cancelled-reload-other", player);
             }
             default -> {
@@ -532,14 +563,15 @@ public final class TeleportManager implements TeleportApi, Listener {
         }
     }
 
-    private boolean doTeleport(Player player, Location target, boolean useSafeSearch, Player anchor, boolean applyCooldown, boolean recordBack) {
+    private boolean doTeleport(Player player, Location target, boolean useSafeSearch, Player anchor,
+                               boolean applyCooldown, boolean recordBack, Feedback feedback) {
         if (!player.isOnline()) {
             return false;
         }
 
         Location from = player.getLocation().clone();
-        Location destination = resolveDestination(player, target, useSafeSearch, anchor);
-        if (destination == null || rejectBlockedWorld(player, destination)) {
+        Location destination = resolveDestination(player, target, useSafeSearch, anchor, feedback);
+        if (destination == null || rejectBlockedWorld(player, destination, feedback)) {
             return false;
         }
 
@@ -550,22 +582,22 @@ public final class TeleportManager implements TeleportApi, Listener {
 
         boolean success = player.teleport(destination);
         if (!success) {
-            messages.send(player, "teleport.failed");
+            sendFeedback(player, feedback, "teleport.failed");
             return false;
         }
 
         restorePassengers(player, passengers);
 
-        messages.send(player, "teleport.teleported");
+        sendFeedback(player, feedback, "teleport.teleported");
         notifyTeleportComplete(player, anchor);
         recordBackIfNeeded(player, from, destination, recordBack);
         applyCooldownIfNeeded(player, applyCooldown);
         return true;
     }
 
-    private Location resolveDestination(Player player, Location target, boolean useSafeSearch, Player anchor) {
+    private Location resolveDestination(Player player, Location target, boolean useSafeSearch, Player anchor, Feedback feedback) {
         if (target == null || target.getWorld() == null) {
-            messages.send(player, "teleport.safe-fallback-failed");
+            sendFeedback(player, feedback, "teleport.safe-fallback-failed");
             return null;
         }
         if (!useSafeSearch) {
@@ -573,7 +605,7 @@ public final class TeleportManager implements TeleportApi, Listener {
         }
         Location safe = safeFinder.findSafeTeleportLocation(target);
         if (safe == null) {
-            messages.send(player, "teleport.safe-fallback-failed");
+            sendFeedback(player, feedback, "teleport.safe-fallback-failed");
             return null;
         }
         if (anchor != null && anchor.isOnline() && !sameBlock(anchor.getLocation(), target)) {
@@ -582,7 +614,7 @@ public final class TeleportManager implements TeleportApi, Listener {
         return safe;
     }
 
-    private boolean rejectBlockedWorld(Player player, Location destination) {
+    private boolean rejectBlockedWorld(Player player, Location destination, Feedback feedback) {
         World world = destination.getWorld();
         if (world == null || !blockedTargetWorlds.contains(world.getName().toLowerCase(java.util.Locale.ROOT))) {
             return false;
@@ -590,7 +622,7 @@ public final class TeleportManager implements TeleportApi, Listener {
         if (player.hasPermission(BYPASS_WORLD_BLOCK_PERMISSION)) {
             return false;
         }
-        messages.send(player, "teleport.world-blocked", Map.of("world", world.getName()));
+        sendFeedback(player, feedback, "teleport.world-blocked", Map.of("world", world.getName()));
         return true;
     }
 
@@ -638,6 +670,22 @@ public final class TeleportManager implements TeleportApi, Listener {
         int seconds = getEffectiveCooldownSeconds(player.getUniqueId());
         if (seconds > 0) {
             cooldownUntil.put(player.getUniqueId(), System.currentTimeMillis() + seconds * MILLIS_PER_SECOND);
+        }
+    }
+
+    private void sendFeedback(Player player, Feedback feedback, String key) {
+        if (feedback == Feedback.RETENTION) {
+            messages.sendRetention(player, key);
+        } else {
+            messages.send(player, key);
+        }
+    }
+
+    private void sendFeedback(Player player, Feedback feedback, String key, Map<String, String> placeholders) {
+        if (feedback == Feedback.RETENTION) {
+            messages.sendRetention(player, key, placeholders);
+        } else {
+            messages.send(player, key, placeholders);
         }
     }
 

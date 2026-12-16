@@ -1,5 +1,6 @@
 package org.enthusia.teleport.util;
 
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -80,6 +81,22 @@ public class Messages {
             out = out.replace(token, e.getValue());
         }
         return out;
+    }
+
+    public void sendRetention(CommandSender sender, String key) {
+        sendRetention(sender, key, Map.of());
+    }
+
+    public void sendRetention(CommandSender sender, String key, Map<String, String> placeholders) {
+        String configured = raw(key);
+        String themed = RetentionTheme.theme(key, configured);
+        if (themed == null || themed.equals(configured)) {
+            // Preserve the old string renderer for arbitrary custom and blank overrides.
+            send(sender, key, placeholders);
+            return;
+        }
+        var message = LegacyComponentSerializer.legacyAmpersand().deserialize(applyPlaceholders(themed, placeholders));
+        sender.sendMessage(message);
     }
 
     public void send(CommandSender sender, String key) {

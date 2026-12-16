@@ -96,7 +96,7 @@ final class RtpWarmupRegionTest {
             verify(player, never()).teleport(any(Location.class));
             verify(rtp, never()).recordSuccessfulRtp(player);
             assertEquals(0, rtp.getUses(player.getUniqueId()));
-            verify(messages).send(player, "teleport.safe-fallback-failed");
+            verify(messages).sendRetention(player, "teleport.safe-fallback-failed");
         }
     }
 }
