@@ -25,6 +25,21 @@ final class RetentionThemeTest {
     @TempDir Path directory;
 
     @Test
+    void onlyTheExactPreviousStockBarUpgradesToTheThemedPlaytimeTitle() {
+        String key = "rtp.newcomer-boss-bar";
+        String old = "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}";
+        String current = RetentionTheme.stockTemplate(key);
+        String expected = "&#FFCF1FWilderness RTPs: &#FFF6E0{remaining} &#AD914B| &#FFCF1F/rtp "
+                + "&#AD914B| &#FFF6E0Newcomer playtime left: &#F2D887{time}";
+        assertEquals(expected, RetentionTheme.theme(key, old));
+        assertEquals(expected, RetentionTheme.theme(key, current));
+        assertEquals(old, RetentionTheme.theme("rtp.usage", old));
+        assertEquals(old + " ", RetentionTheme.theme(key, old + " "));
+        assertEquals(current + "!", RetentionTheme.theme(key, current + "!"));
+        assertNull(RetentionTheme.theme(key, null));
+    }
+
+    @Test
     void everyApprovedRouteChangesOnlyPresentationAndRecognizesItsBundledValue() throws Exception {
         var defaults = defaults();
         for (String key : new String[]{

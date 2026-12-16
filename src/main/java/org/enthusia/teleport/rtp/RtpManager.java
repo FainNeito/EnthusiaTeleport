@@ -123,7 +123,25 @@ public class RtpManager {
     }
 
     public int getLimit(Player player) {
+        return allowance(player).limit();
+    }
+
+    /** Both the notice and the command use one consistent reading of the same clock. */
+    Allowance allowance(Player player) {
         PluginConfig.RtpSettings settings = plugin.getPluginConfigManager().current().rtp();
+        int standard = standardLimit(player, settings);
+        var newcomer = settings.newcomer();
+        if (newcomer == null || !newcomer.enabled() || newcomer.maxUses() <= 0
+                || !player.hasPermission("enthusia.teleport.rtp")) {
+            return new Allowance(standard, 0);
+        }
+        long seconds = NewcomerPlaytime.remainingSeconds(player, newcomer.windowSeconds());
+        return new Allowance(NewcomerRtpPolicy.limit(standard, newcomer.maxUses(), seconds), seconds);
+    }
+
+    record Allowance(int limit, long remainingSeconds) { }
+
+    private static int standardLimit(Player player, PluginConfig.RtpSettings settings) {
         int max = settings.maxUsesDefault();
         if (max < 0) {
             return max;
@@ -140,12 +158,7 @@ public class RtpManager {
                 max = rankLimit;
             }
         }
-        PluginConfig.NewcomerRtpSettings newcomer = settings.newcomer();
-        if (newcomer == null || !newcomer.enabled()) {
-            return max;
-        }
-        return NewcomerRtpPolicy.limit(max, newcomer.enabled(), newcomer.maxUses(),
-                newcomer.windowSeconds() * 1000L, player.getFirstPlayed(), System.currentTimeMillis());
+        return max;
     }
 
     public boolean canUse(Player player) {
@@ -333,7 +346,7 @@ public class RtpManager {
                 null,
                 "teleport.warmup-start",
                 () -> recordSuccessfulRtp(player),
-                // The first-day allowance or a permission can lapse during warmup.
+                // The playtime allowance or a permission can lapse during warmup.
                 point -> player.hasPermission("enthusia.teleport.rtp") && canUse(player) && regionGuard.allows(point)
         );
     }
@@ -342,7 +355,7 @@ public class RtpManager {
         boolean firstSuccess = getUses(player.getUniqueId()) == 0;
         incrementUse(player.getUniqueId());
         if (firstSuccess) {
-            new SurvivalOnboarding(plugin).firstSuccessfulRtp(player, System.currentTimeMillis());
+            new SurvivalOnboarding(plugin).firstSuccessfulRtp(player);
         }
     }
 

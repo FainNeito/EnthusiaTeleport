@@ -4,6 +4,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
+import org.enthusia.teleport.domain.rtp.NewcomerRtpPolicy;
 
 import java.io.File;
 import java.io.IOException;
@@ -108,8 +109,8 @@ public class PluginConfigManager {
                         new PluginConfig.NewcomerRtpSettings(
                                 config.getBoolean("rtp.newcomer.enabled", false),
                                 Math.max(0, config.getInt("rtp.newcomer.max-uses", 3)),
-                                Math.max(0L, Math.min(Long.MAX_VALUE / 1000L,
-                                        config.getLong("rtp.newcomer.window-seconds", 86400L))),
+                                Math.max(0L, Math.min(NewcomerRtpPolicy.MAX_WINDOW_SECONDS,
+                                        config.getLong("rtp.newcomer.window-seconds", NewcomerRtpPolicy.MAX_WINDOW_SECONDS))),
                                 config.getBoolean("rtp.newcomer.boss-bar-enabled", true)
                         )
                 ),

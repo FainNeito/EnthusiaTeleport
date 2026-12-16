@@ -14,6 +14,10 @@ public final class RetentionTheme {
     private static final String COPPER = "&#AD914B";
     private static final String WARNING = "&#FFD0C6";
 
+    private static final String BAR_KEY = "rtp.newcomer-boss-bar";
+    private static final String OLD_BAR =
+            "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}";
+
     private static final Map<String, Template> STOCK = Map.ofEntries(
             stock("onboarding.start-survival", "&a&l[Start Survival] &fUse /rtp to find wilderness and build a home.",
                     CRIMSON + "&l[" + GOLD + "&lStart Survival" + CRIMSON + "&l] "
@@ -28,9 +32,9 @@ public final class RetentionTheme {
             stock("respawn.help", "&7Prefer to respawn at server spawn after death? Use &f/spawn respawn spawn&7. Switch back with &f/spawn respawn bed&7.",
                     CREAM + "Prefer to respawn at server spawn after death? Use " + GOLD + "/spawn respawn spawn"
                             + CREAM + ". Switch back with " + GOLD + "/spawn respawn bed" + CREAM + "."),
-            stock("rtp.newcomer-boss-bar", "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}",
+            stock(BAR_KEY, "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer playtime left: {time}",
                     GOLD + "Wilderness RTPs: " + CREAM + "{remaining} " + COPPER + "| " + GOLD + "/rtp " + COPPER
-                            + "| " + CREAM + "Newcomer window: " + MUTED_GOLD + "{time}"),
+                            + "| " + CREAM + "Newcomer playtime left: " + MUTED_GOLD + "{time}"),
             stock("rtp.disabled", "&cRandom teleport is currently disabled.",
                     WARNING + "Random teleport is currently disabled."),
             stock("rtp.limit-reached", "&cYou have used all your random teleports (&e{limit}&c).",
@@ -79,7 +83,12 @@ public final class RetentionTheme {
 
     public static String theme(String key, String configured) {
         Template template = STOCK.get(key);
-        return template != null && template.legacy().equals(configured) ? template.themed() : configured;
+        if (template == null) {
+            return configured;
+        }
+        // Keep existing installs on the same playtime wording without changing saved templates.
+        boolean oldBar = BAR_KEY.equals(key) && OLD_BAR.equals(configured);
+        return oldBar || template.legacy().equals(configured) ? template.themed() : configured;
     }
 
     private record Template(String legacy, String themed) {}

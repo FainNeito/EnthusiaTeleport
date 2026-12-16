@@ -28,6 +28,8 @@ No project-local EARS validator or SPEAR state helper exists in this repository.
 - [x] RET-009 (fork): match the Enthusia palette in the newcomer prompts, RTP bar and RTP-specific feedback. Prove stock theme, custom and blank compatibility, unchanged content/actions and RTP-only shared notification formatting.
 - [x] RET-008 follow-up: revalidate the right to complete a pending RTP when a newcomer window expires or command access changes during warmup. Do not alter general teleport behavior.
 
+- [x] RET-011: reproduce the wall-clock mismatch on fork main 7839631. Replace the timer with accumulated SMP play ticks, protect ambiguous returning accounts, align first-home guidance and the existing bar, and verify permission, rank, persisted-use, queue and warmup behavior. No deployment or switch changes.
+
 ## Full EnthusiaTeleport theme
 
 - [x] THEME-010: enumerate all bundled text and rendering routes; verify red-to-green theme proof for ordinary chat, preserve customized YAML, and use a high-contrast companion palette for light menu headers. Audit direct messages, help feedback, labels, lore and click events.

@@ -34,7 +34,7 @@ final class NewcomerRtpConfigTest {
         var rtp = parse(yaml);
         assertTrue(rtp.newcomer().enabled());
         assertFalse(rtp.newcomer().bossBarEnabled());
-        assertEquals(Long.MAX_VALUE / 1000L, rtp.newcomer().windowSeconds());
+        assertEquals(86_400L, rtp.newcomer().windowSeconds());
         yaml.set("rtp.newcomer.window-seconds", -1);
         yaml.set("rtp.newcomer.max-uses", -1);
         rtp = parse(yaml);
