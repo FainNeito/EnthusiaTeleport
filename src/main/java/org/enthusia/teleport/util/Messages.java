@@ -1,9 +1,13 @@
 package org.enthusia.teleport.util;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 
 import java.io.File;
@@ -18,6 +22,7 @@ public class Messages {
     private final Plugin plugin;
     private File file;
     private FileConfiguration config;
+    private FileConfiguration bundled;
 
     public Messages(Plugin plugin) {
         this.plugin = plugin;
@@ -35,6 +40,7 @@ public class Messages {
         }
 
         config = YamlConfiguration.loadConfiguration(file);
+        bundled = null;
 
         try (InputStream defaultsStream = plugin.getResource("messages.yml")) {
             if (defaultsStream == null) {
@@ -43,6 +49,7 @@ public class Messages {
             YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
                     new InputStreamReader(defaultsStream, StandardCharsets.UTF_8)
             );
+            bundled = defaults;
             config.setDefaults(defaults);
             config.options().copyDefaults(true);
             try {
@@ -83,15 +90,51 @@ public class Messages {
     }
 
     public void send(CommandSender sender, String key) {
-        String msg = raw(key);
-        if (msg == null || msg.isEmpty()) return;
-        sender.sendMessage(color(msg));
+        send(sender, key, Map.of());
     }
 
     public void send(CommandSender sender, String key, Map<String, String> placeholders) {
-        String msg = raw(key);
-        if (msg == null || msg.isEmpty()) return;
-        msg = applyPlaceholders(msg, placeholders);
-        sender.sendMessage(color(msg));
+        String configured = raw(key);
+        if (configured == null || configured.isEmpty()) {
+            return;
+        }
+        if (sender instanceof Player && unchangedStock(key, configured)) {
+            sender.sendMessage(renderStock(EnthusiaTheme.Surface.CHAT, key, configured, placeholders));
+        } else {
+            sender.sendMessage(color(applyPlaceholders(configured, placeholders)));
+        }
+    }
+
+    public Component inventoryTitle(String key, String fallback, Map<String, String> placeholders) {
+        return render(EnthusiaTheme.Surface.INVENTORY_TITLE, key, fallback, placeholders);
+    }
+
+    public void sendClickable(Player player, String key, String fallback, Map<String, String> placeholders,
+                              ClickEvent clickEvent) {
+        player.sendMessage(render(EnthusiaTheme.Surface.CHAT, key, fallback, placeholders).clickEvent(clickEvent));
+    }
+
+    private Component render(EnthusiaTheme.Surface surface, String key, String fallback,
+                             Map<String, String> placeholders) {
+        String configured = raw(key);
+        if (configured == null || unchangedStock(key, configured)) {
+            return renderStock(surface, key, configured == null ? fallback : configured, placeholders);
+        }
+        // Retain legacy interpretation and existing empty behavior for operator values.
+        return LegacyComponentSerializer.legacySection().deserialize(color(applyPlaceholders(configured, placeholders)));
+    }
+
+    private Component renderStock(EnthusiaTheme.Surface surface, String key, String value, Map<String, String> placeholders) {
+        if (surface == EnthusiaTheme.Surface.CHAT) {
+            String tailored = RetentionTheme.theme(key, value);
+            if (!tailored.equals(value)) {
+                return EnthusiaTheme.themed(tailored, placeholders);
+            }
+        }
+        return EnthusiaTheme.stock(surface, value, placeholders);
+    }
+
+    private boolean unchangedStock(String key, String configured) {
+        return bundled != null && configured.equals(bundled.getString(key));
     }
 }

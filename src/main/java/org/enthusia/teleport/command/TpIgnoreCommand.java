@@ -6,6 +6,7 @@ import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.ignore.IgnoreManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Map;
@@ -34,7 +35,7 @@ public class TpIgnoreCommand implements CommandExecutor {
         IgnoreManager ignoreMgr = plugin.getIgnoreManager();
 
         if (args.length == 0) {
-            player.sendMessage("§cUsage: /tpignore <player|list>");
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/tpignore <player|list>"));
             return true;
         }
 

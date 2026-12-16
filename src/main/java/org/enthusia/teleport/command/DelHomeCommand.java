@@ -5,6 +5,7 @@ import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.home.Home;
 import org.enthusia.teleport.home.HomeManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Map;
@@ -27,7 +28,7 @@ public class DelHomeCommand implements CommandExecutor {
         }
 
         if (args.length < 1) {
-            player.sendMessage("§cUsage: /delhome <name>");
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/delhome <name>"));
             return true;
         }
 

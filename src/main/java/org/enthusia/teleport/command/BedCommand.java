@@ -1,6 +1,7 @@
 package org.enthusia.teleport.command;
 
 import com.destroystokyo.paper.event.player.PlayerSetSpawnEvent;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -27,12 +28,14 @@ import org.enthusia.teleport.home.BedAccessPolicy;
 import org.enthusia.teleport.home.BedHome;
 import org.enthusia.teleport.home.BedHomeManager;
 import org.enthusia.teleport.teleport.TeleportManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -201,7 +204,7 @@ public class BedCommand implements CommandExecutor, Listener {
 
         BedHome home = plugin.getBedHomeManager().getBed(player.getUniqueId(), name);
         if (home == null) {
-            player.sendMessage(plugin.getMessages().color("&cUnknown bed home: &e" + name + "&c."));
+            player.sendMessage(EnthusiaTheme.chat("&cUnknown bed home: &e{name}&c.", Map.of("name", name)));
             return true;
         }
         teleportToBed(player, home);
@@ -219,7 +222,7 @@ public class BedCommand implements CommandExecutor, Listener {
         if (!beds.isBedPresent(home)) {
             beds.deleteBed(player.getUniqueId(), home.getName());
             beds.saveAll();
-            player.sendMessage(msg.color("&cYour bed (&e" + home.getName() + "&c) is missing."));
+            player.sendMessage(EnthusiaTheme.chat("&cYour bed (&e{name}&c) is missing.", Map.of("name", home.getName())));
             return;
         }
 
@@ -231,7 +234,7 @@ public class BedCommand implements CommandExecutor, Listener {
 
         TeleportManager tpMgr = plugin.getTeleportManager();
         if (msg.raw("bed.warmup-start") == null) {
-            player.sendMessage(msg.color("&eTeleporting to your bed. Don't move."));
+            player.sendMessage(EnthusiaTheme.chat("&eTeleporting to your bed. Don't move."));
         }
 
         String bedKey = home.getKey();
@@ -247,7 +250,7 @@ public class BedCommand implements CommandExecutor, Listener {
     private boolean listBeds(Player player) {
         Collection<BedHome> homes = plugin.getBedHomeManager().getBeds(player.getUniqueId());
         if (homes.isEmpty()) {
-            player.sendMessage(plugin.getMessages().color("&cYou do not have any bed homes set."));
+            player.sendMessage(EnthusiaTheme.chat("&cYou do not have any bed homes set."));
             return true;
         }
 
@@ -256,13 +259,12 @@ public class BedCommand implements CommandExecutor, Listener {
         }
 
         BedHome mostRecent = plugin.getBedHomeManager().getMostRecentBed(player.getUniqueId());
-        player.sendMessage(plugin.getMessages().color("&6Your bed homes:"));
+        player.sendMessage(EnthusiaTheme.chat("&6Your bed homes:"));
         for (BedHome home : homes) {
-            String lastUsed = mostRecent != null && mostRecent.getKey().equals(home.getKey()) ? " &a(last used)" : "";
-            player.sendMessage(plugin.getMessages().color(
-                    "&7- &e" + home.getName() + " &7(" + home.getWorldName() + " "
-                            + home.getBedX() + " " + home.getBedY() + " " + home.getBedZ() + ")" + lastUsed
-            ));
+            boolean recent = mostRecent != null && mostRecent.getKey().equals(home.getKey());
+            String row = "&7- &e{name} &7({world} {x} {y} {z})" + (recent ? " &a(last used)" : "");
+            player.sendMessage(EnthusiaTheme.chat(row, Map.of("name", home.getName(), "world", home.getWorldName(),
+                    "x", home.getBedX(), "y", home.getBedY(), "z", home.getBedZ())));
         }
         return true;
     }
@@ -274,31 +276,31 @@ public class BedCommand implements CommandExecutor, Listener {
 
     private boolean deleteBed(Player player, String[] args) {
         if (args.length < 2) {
-            player.sendMessage(plugin.getMessages().color("&cUsage: &e/bed delete <name>"));
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/bed delete <name>"));
             return true;
         }
 
         int beforeCount = plugin.getBedHomeManager().getBeds(player.getUniqueId()).size();
         BedHome removed = plugin.getBedHomeManager().deleteBed(player.getUniqueId(), args[1]);
         if (removed == null) {
-            player.sendMessage(plugin.getMessages().color("&cUnknown bed home: &e" + args[1] + "&c."));
+            player.sendMessage(EnthusiaTheme.chat("&cUnknown bed home: &e{name}&c.", Map.of("name", args[1])));
             return true;
         }
 
         plugin.getBedHomeManager().saveAll();
-        player.sendMessage(plugin.getMessages().color("&aDeleted bed home &e" + removed.getName() + "&a."));
+        player.sendMessage(EnthusiaTheme.chat("&aDeleted bed home &e{name}&a.", Map.of("name", removed.getName())));
         sendPostDeleteState(player, beforeCount);
         return true;
     }
 
     private boolean renameBed(Player player, String[] args) {
         if (args.length < 3) {
-            player.sendMessage(plugin.getMessages().color("&cUsage: &e/bed rename <old_name> <new_name>"));
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/bed rename <old_name> <new_name>"));
             return true;
         }
 
         if ("manage".equalsIgnoreCase(args[2])) {
-            player.sendMessage(plugin.getMessages().color(
+            player.sendMessage(EnthusiaTheme.chat(
                     "&cThe name &emanage &cis reserved for the &e/bed manage &ccommand."
             ));
             return true;
@@ -309,18 +311,18 @@ public class BedCommand implements CommandExecutor, Listener {
         switch (result) {
             case SUCCESS -> {
                 plugin.getBedHomeManager().saveAll();
-                player.sendMessage(plugin.getMessages().color(
-                        "&aRenamed bed home &e" + args[1] + " &ato &e" + args[2] + "&a."
+                player.sendMessage(EnthusiaTheme.chat(
+                        "&aRenamed bed home &e{old} &ato &e{new}&a.", Map.of("old", args[1], "new", args[2])
                 ));
             }
-            case NOT_FOUND -> player.sendMessage(plugin.getMessages().color(
-                    "&cUnknown bed home: &e" + args[1] + "&c."
+            case NOT_FOUND -> player.sendMessage(EnthusiaTheme.chat(
+                    "&cUnknown bed home: &e{name}&c.", Map.of("name", args[1])
             ));
-            case INVALID_NAME -> player.sendMessage(plugin.getMessages().color(
+            case INVALID_NAME -> player.sendMessage(EnthusiaTheme.chat(
                     "&cBed names must be 1-32 letters, numbers, underscores, or hyphens and cannot be a /bed subcommand."
             ));
-            case DUPLICATE -> player.sendMessage(plugin.getMessages().color(
-                    "&cYou already have a bed home named &e" + args[2] + "&c."
+            case DUPLICATE -> player.sendMessage(EnthusiaTheme.chat(
+                    "&cYou already have a bed home named &e{name}&c.", Map.of("name", args[2])
             ));
         }
         return true;
@@ -329,13 +331,13 @@ public class BedCommand implements CommandExecutor, Listener {
     private boolean showUsage(Player player) {
         plugin.getMessages().send(player, "bed.setup-tip");
         plugin.getMessages().send(player, "respawn.help");
-        player.sendMessage(plugin.getMessages().color("&e/bed &7- teleport to your saved bed"));
-        player.sendMessage(plugin.getMessages().color("&e/bed <name> &7- teleport to a named legacy bed"));
-        player.sendMessage(plugin.getMessages().color("&e/bed list &7- list saved beds and coordinates"));
-        player.sendMessage(plugin.getMessages().color("&e/bed manage &7- open the bed management menu"));
-        player.sendMessage(plugin.getMessages().color("&e/bed delete <name> &7- delete a saved bed"));
-        player.sendMessage(plugin.getMessages().color("&e/bed rename <old> <new> &7- rename a saved bed"));
-        player.sendMessage(plugin.getMessages().color(
+        player.sendMessage(EnthusiaTheme.chat("&e/bed &7- teleport to your saved bed"));
+        player.sendMessage(EnthusiaTheme.chat("&e/bed <name> &7- teleport to a named legacy bed"));
+        player.sendMessage(EnthusiaTheme.chat("&e/bed list &7- list saved beds and coordinates"));
+        player.sendMessage(EnthusiaTheme.chat("&e/bed manage &7- open the bed management menu"));
+        player.sendMessage(EnthusiaTheme.chat("&e/bed delete <name> &7- delete a saved bed"));
+        player.sendMessage(EnthusiaTheme.chat("&e/bed rename <old> <new> &7- rename a saved bed"));
+        player.sendMessage(EnthusiaTheme.chat(
                 "&7Only one saved bed is allowed. Delete your current bed before sleeping in a new bed if you want to move /bed."
         ));
         return true;
@@ -345,7 +347,7 @@ public class BedCommand implements CommandExecutor, Listener {
         List<BedHome> homes = new ArrayList<>(plugin.getBedHomeManager().getBeds(player.getUniqueId()));
         if (homes.isEmpty()) {
             player.closeInventory();
-            player.sendMessage(plugin.getMessages().color(
+            player.sendMessage(EnthusiaTheme.chat(
                     "&eYou do not have a saved bed. &7The next bed you successfully sleep in will become your /bed."
             ));
             return;
@@ -363,9 +365,10 @@ public class BedCommand implements CommandExecutor, Listener {
         List<String> visibleKeys = visibleHomes.stream().map(BedHome::getKey).toList();
 
         BedManageHolder holder = new BedManageHolder(player.getUniqueId(), page, visibleKeys);
-        String title = totalPages > 1
-                ? plugin.getMessages().color("&8Bed Management &7(" + (page + 1) + "/" + totalPages + ")")
-                : plugin.getMessages().color("&8Bed Management");
+        Component title = totalPages > 1
+                ? EnthusiaTheme.inventoryTitle("&8Bed Management &7({page}/{pages})",
+                        Map.of("page", page + 1, "pages", totalPages))
+                : EnthusiaTheme.inventoryTitle("&8Bed Management");
         Inventory inventory = Bukkit.createInventory(holder, 54, title);
 
         for (int slot = 0; slot < visibleHomes.size(); slot++) {
@@ -391,7 +394,7 @@ public class BedCommand implements CommandExecutor, Listener {
         }
 
         BedDeleteConfirmHolder holder = new BedDeleteConfirmHolder(player.getUniqueId(), bedKey, returnPage);
-        Inventory inventory = Bukkit.createInventory(holder, 27, plugin.getMessages().color("&8Delete saved bed?"));
+        Inventory inventory = Bukkit.createInventory(holder, 27, EnthusiaTheme.inventoryTitle("&8Delete saved bed?"));
         inventory.setItem(13, createBedItem(home));
         inventory.setItem(CONFIRM_DELETE_SLOT, createSimpleItem(
                 Material.RED_CONCRETE,
@@ -450,13 +453,13 @@ public class BedCommand implements CommandExecutor, Listener {
         int beforeCount = plugin.getBedHomeManager().getBeds(player.getUniqueId()).size();
         BedHome removed = plugin.getBedHomeManager().deleteBed(player.getUniqueId(), holder.bedKey());
         if (removed == null) {
-            player.sendMessage(plugin.getMessages().color("&cThat saved bed no longer exists."));
+            player.sendMessage(EnthusiaTheme.chat("&cThat saved bed no longer exists."));
             openManageMenu(player, holder.returnPage(), false);
             return;
         }
 
         plugin.getBedHomeManager().saveAll();
-        player.sendMessage(plugin.getMessages().color("&aDeleted bed home &e" + removed.getName() + "&a."));
+        player.sendMessage(EnthusiaTheme.chat("&aDeleted bed home &e{name}&a.", Map.of("name", removed.getName())));
 
         int afterCount = plugin.getBedHomeManager().getBeds(player.getUniqueId()).size();
         if (beforeCount > BedAccessPolicy.MAX_SAVED_BEDS && afterCount == BedAccessPolicy.MAX_SAVED_BEDS) {
@@ -466,7 +469,7 @@ public class BedCommand implements CommandExecutor, Listener {
         }
         if (afterCount == 0) {
             player.closeInventory();
-            player.sendMessage(plugin.getMessages().color(
+            player.sendMessage(EnthusiaTheme.chat(
                     "&eYou no longer have a saved bed. &7The next bed you successfully sleep in will become your /bed."
             ));
             return;
@@ -474,35 +477,36 @@ public class BedCommand implements CommandExecutor, Listener {
 
         openManageMenu(player, holder.returnPage(), false);
         if (afterCount > BedAccessPolicy.MAX_SAVED_BEDS) {
-            player.sendMessage(plugin.getMessages().color(
-                    "&eYou still have " + afterCount + " saved beds. Delete extras until only one remains."
+            player.sendMessage(EnthusiaTheme.chat(
+                    "&eYou still have {count} saved beds. Delete extras until only one remains.", Map.of("count", afterCount)
             ));
         }
     }
 
     private ItemStack createBedItem(BedHome home) {
-        return createSimpleItem(
+        return createItem(
                 Material.RED_BED,
-                "&e" + home.getName(),
+                EnthusiaTheme.chat("&e{name}", Map.of("name", home.getName())),
                 List.of(
-                        "&7World: &f" + home.getWorldName(),
-                        "&7Coordinates: &f" + home.getBedX() + ", " + home.getBedY() + ", " + home.getBedZ(),
-                        "",
-                        "&cClick to delete this saved bed."
+                        EnthusiaTheme.chat("&7World: &f{world}", Map.of("world", home.getWorldName())),
+                        EnthusiaTheme.chat("&7Coordinates: &f{x}, {y}, {z}",
+                                Map.of("x", home.getBedX(), "y", home.getBedY(), "z", home.getBedZ())),
+                        Component.empty(),
+                        EnthusiaTheme.chat("&cClick to delete this saved bed.")
                 )
         );
     }
 
     private ItemStack createInfoItem(int bedCount) {
         if (bedCount > BedAccessPolicy.MAX_SAVED_BEDS) {
-            return createSimpleItem(
+            return createItem(
                     Material.BARRIER,
-                    "&cToo many saved beds",
+                    EnthusiaTheme.chat("&cToo many saved beds"),
                     List.of(
-                            "&7You have &f" + bedCount + " &7saved beds.",
-                            "&7Only &f1 &7is allowed.",
-                            "&7Bed teleporting is disabled until", 
-                            "&7you delete the extras."
+                            EnthusiaTheme.chat("&7You have &f{count} &7saved beds.", Map.of("count", bedCount)),
+                            EnthusiaTheme.chat("&7Only &f1 &7is allowed."),
+                            EnthusiaTheme.chat("&7Bed teleporting is disabled until"),
+                            EnthusiaTheme.chat("&7you delete the extras.")
                     )
             );
         }
@@ -512,22 +516,26 @@ public class BedCommand implements CommandExecutor, Listener {
                 "&eSaved bed management",
                 List.of(
                         "&7You may keep one saved bed.",
-                        "&7Delete it before sleeping in a", 
+                        "&7Delete it before sleeping in a",
                         "&7different bed if you want to move /bed."
                 )
         );
     }
 
     private ItemStack createSimpleItem(Material material, String name, List<String> lore) {
+        return createItem(material, EnthusiaTheme.chat(name), lore.stream().map(EnthusiaTheme::chat).toList());
+    }
+
+    private ItemStack createItem(Material material, Component name, List<Component> lore) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             return item;
         }
 
-        meta.setDisplayName(plugin.getMessages().color(name));
+        meta.displayName(name);
         if (!lore.isEmpty()) {
-            meta.setLore(lore.stream().map(plugin.getMessages()::color).toList());
+            meta.lore(lore);
         }
         item.setItemMeta(meta);
         return item;
@@ -542,13 +550,13 @@ public class BedCommand implements CommandExecutor, Listener {
             return;
         }
         if (afterCount > BedAccessPolicy.MAX_SAVED_BEDS) {
-            player.sendMessage(plugin.getMessages().color(
-                    "&eYou still have " + afterCount + " saved beds. Delete extras until only one remains."
+            player.sendMessage(EnthusiaTheme.chat(
+                    "&eYou still have {count} saved beds. Delete extras until only one remains.", Map.of("count", afterCount)
             ));
             return;
         }
         if (afterCount == 0) {
-            player.sendMessage(plugin.getMessages().color(
+            player.sendMessage(EnthusiaTheme.chat(
                     "&eYou can now sleep in a new bed to save it as your /bed."
             ));
         }
@@ -557,16 +565,17 @@ public class BedCommand implements CommandExecutor, Listener {
     private void sendMigrationComplete(Player player) {
         BedHome remaining = plugin.getBedHomeManager().getMostRecentBed(player.getUniqueId());
         if (remaining == null) {
-            player.sendMessage(plugin.getMessages().color(
+            player.sendMessage(EnthusiaTheme.chat(
                     "&aBed cleanup complete. &7You have no saved bed; sleep in one to set it."
             ));
             return;
         }
 
-        player.sendMessage(plugin.getMessages().color(
-                "&aBed cleanup complete. &7Your remaining saved bed is &e" + remaining.getName()
-                        + " &7at &f" + remaining.getWorldName() + " " + remaining.getBedX() + " "
-                        + remaining.getBedY() + " " + remaining.getBedZ() + "&7. Bed teleporting is unlocked."
+        player.sendMessage(EnthusiaTheme.chat(
+                "&aBed cleanup complete. &7Your remaining saved bed is &e{name} &7at &f{world} {x} {y} {z}"
+                        + "&7. Bed teleporting is unlocked.",
+                Map.of("name", remaining.getName(), "world", remaining.getWorldName(),
+                        "x", remaining.getBedX(), "y", remaining.getBedY(), "z", remaining.getBedZ())
         ));
     }
 
@@ -576,19 +585,19 @@ public class BedCommand implements CommandExecutor, Listener {
 
     private void sendOverLimit(Player player) {
         int count = plugin.getBedHomeManager().getBeds(player.getUniqueId()).size();
-        player.sendMessage(plugin.getMessages().color(
-                "&cYou have &e" + count + " &csaved beds from the old system, but only &e1 &cis allowed. "
+        player.sendMessage(EnthusiaTheme.chat(
+                "&cYou have &e{count} &csaved beds from the old system, but only &e1 &cis allowed. "
                         + "Bed teleporting is disabled until you remove the extras. Use &e/bed manage &cor "
-                        + "&e/bed delete <name>&c."
+                        + "&e/bed delete <name>&c.", Map.of("count", count)
         ));
     }
 
     private void sendBedNotChanged(Player player, BedHome current) {
-        player.sendMessage(plugin.getMessages().color(
-                "&eThis bed was not saved as your /bed. &cYou already have a saved bed (&e" + current.getName()
-                        + "&c) at &e" + current.getWorldName() + " " + current.getBedX() + " "
-                        + current.getBedY() + " " + current.getBedZ() + "&c. Delete your current bed with &e/bed delete "
-                        + current.getName() + " &cor &e/bed manage &cbefore sleeping in a new bed."
+        player.sendMessage(EnthusiaTheme.chat(
+                "&eThis bed was not saved as your /bed. &cYou already have a saved bed (&e{name}&c) at &e{world} {x} {y} {z}"
+                        + "&c. Delete your current bed with &e/bed delete {name} &cor &e/bed manage &cbefore sleeping in a new bed.",
+                Map.of("name", current.getName(), "world", current.getWorldName(),
+                        "x", current.getBedX(), "y", current.getBedY(), "z", current.getBedZ())
         ));
     }
 
@@ -606,7 +615,8 @@ public class BedCommand implements CommandExecutor, Listener {
     private void sendOrFallback(Messages msg, Player player, String key, String fallback) {
         String raw = msg.raw(key);
         if (raw == null || raw.isEmpty()) {
-            player.sendMessage(msg.color(fallback));
+            // Existing bed fallback decorates the default on missing or empty; do not change that rule.
+            player.sendMessage(EnthusiaTheme.chat(fallback));
         } else {
             msg.send(player, key);
         }

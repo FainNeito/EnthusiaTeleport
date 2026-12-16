@@ -7,10 +7,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.teleport.TeleportManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 public class SpawnCommand implements CommandExecutor {
 
+    private static final String STOCK_USAGE = "/spawn [respawn [bed|spawn]]";
     private final EnthusiaTeleportPlugin plugin;
 
     public SpawnCommand(EnthusiaTeleportPlugin plugin) {
@@ -28,7 +30,7 @@ public class SpawnCommand implements CommandExecutor {
 
         if (args.length > 0) {
             if (!args[0].equalsIgnoreCase("respawn") || args.length > 2) {
-                return false;
+                return showUsage(player, cmd);
             }
             if (!plugin.getPluginConfigManager().current().spawn().respawnOverrideEnabled()) {
                 msg.send(player, "respawn.disabled");
@@ -38,7 +40,7 @@ public class SpawnCommand implements CommandExecutor {
             if (args.length == 2) {
                 boolean useSpawn = args[1].equalsIgnoreCase("spawn");
                 if (!useSpawn && !args[1].equalsIgnoreCase("bed")) {
-                    return false;
+                    return showUsage(player, cmd);
                 }
                 manager.setServerSpawnPreference(player, useSpawn);
             }
@@ -48,13 +50,22 @@ public class SpawnCommand implements CommandExecutor {
 
         Location loc = plugin.getSpawnManager().getSpawnLocation();
         if (loc == null) {
-            player.sendMessage("§cSpawn is not configured.");
+            player.sendMessage(EnthusiaTheme.chat("&cSpawn is not configured."));
             return true;
         }
 
         TeleportManager tpMgr = plugin.getTeleportManager();
         tpMgr.startTeleport(player, loc, true, null, "spawn.warmup-start");
 
+        return true;
+    }
+
+    private boolean showUsage(Player player, Command command) {
+        // Bukkit still handles a custom, empty, or otherwise replaced command usage.
+        if (command == null || !STOCK_USAGE.equals(command.getUsage())) {
+            return false;
+        }
+        player.sendMessage(EnthusiaTheme.chat("&e" + STOCK_USAGE));
         return true;
     }
 }

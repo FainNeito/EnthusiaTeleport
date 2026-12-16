@@ -6,6 +6,7 @@ import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.home.HomeManager;
 import org.enthusia.teleport.teleport.SafeLocationFinder;
 import org.enthusia.teleport.teleport.TeleportManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Map;
@@ -28,7 +29,7 @@ public class SetHomeCommand implements CommandExecutor {
         }
 
         if (args.length < 1) {
-            player.sendMessage("§cUsage: /sethome <name>");
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/sethome <name>"));
             return true;
         }
 

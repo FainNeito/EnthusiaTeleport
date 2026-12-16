@@ -14,7 +14,9 @@ import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
@@ -59,7 +61,8 @@ final class RtpWarmupRegionTest {
         when(policy.rankLimits()).thenReturn(Map.of());
         when(policy.maxUsesDefault()).thenReturn(0);
         when(policy.newcomer()).thenReturn(new PluginConfig.NewcomerRtpSettings(true, 3, 86400));
-        when(player.getFirstPlayed()).thenReturn(System.currentTimeMillis() - 60_000L);
+        when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_727_999);
         when(player.hasPermission(PERMISSION)).thenReturn(true);
         when(plugin.getPluginConfigManager()).thenReturn(configManager);
         when(plugin.getCombatManager()).thenReturn(mock(CombatTagManager.class));
@@ -88,7 +91,7 @@ final class RtpWarmupRegionTest {
                     when(server.getPluginManager().getPlugin("WorldGuard")).thenReturn(null);
                 }
                 case PERMISSION_REVOKED -> when(player.hasPermission(PERMISSION)).thenReturn(false);
-                case WINDOW_EXPIRED -> when(player.getFirstPlayed()).thenReturn(1L);
+                case WINDOW_EXPIRED -> when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_728_000);
             }
             capture.getValue().run();
             // Bukkit's Location keeps a weak reference to its world.

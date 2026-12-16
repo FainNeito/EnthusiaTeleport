@@ -1,5 +1,7 @@
 package org.enthusia.teleport.command;
 
+import net.kyori.adventure.text.Component;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
@@ -105,13 +107,14 @@ class HomesDestinationsTest {
         var materials = new java.util.ArrayList<>();
         try (var bukkit = mockStatic(Bukkit.class);
              var items = mockConstruction(ItemStack.class, (item, context) -> materials.add(context.arguments().get(0)))) {
-            bukkit.when(() -> Bukkit.createInventory(any(InventoryHolder.class), eq(9), anyString()))
+            bukkit.when(() -> Bukkit.createInventory(any(InventoryHolder.class), eq(9), any(Component.class)))
                     .thenAnswer(call -> {
                         InventoryHolder holder = call.getArgument(0);
                         when(inventory.getHolder()).thenReturn(holder);
                         return inventory;
                     });
-            when(plugin.getMessages().color(any())).thenReturn("Your Homes");
+            when(plugin.getMessages().inventoryTitle(eq("home.gui.title"), anyString(), eq(java.util.Map.of())))
+                    .thenReturn(Component.text("Your Homes"));
             manager.openHomeGui(player);
             verify(player).openInventory(inventory);
             assertEquals(includeHomeAndAnchor

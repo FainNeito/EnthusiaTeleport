@@ -119,3 +119,22 @@ Overworld, the player respawned beside the anchor with three charges left.
 - Candidate: Maven 3.9.16 offline clean verify (JDK 23, Java 21 target), 88 tests passed, zero skipped. Real YAML round trips exercise all eight permission combinations both inside and outside the newcomer window, an absent map, explicitly empty/custom policies, malformed entries and a second load. Notice tests cover zero successes, remaining count, same-UUID rejoin and cleanup.
 - Not a release: command permission defaults and pilot switches are unchanged. Check previously auto-added rank nodes against operator intent before rollout. Native appearance, permissions, actual deployment and production gameplay are distinct gates.
 - Execution-time follow-up: both revocation and expiry during the five-second warmup reached Player.teleport before the fix. After the fix the scheduled callback cancels before moving, without recording success or incrementing usage. Unavailable protected regions still cancel. Full clean verify: 90 passed, zero skipped.
+
+## RET-009: retention message palette (2026-12-15, fork only)
+
+- Red on unchanged #4: the initial hint and visible bar both failed their new palette assertions; 13 other focused cases passed.
+- Maven 3.9.16 offline clean verify on JDK 21: 101 tests passed, zero errors/failures/skips. Tested visible text and placeholder parity across all 23 templates, command click/suggest actions, stored stock and custom/empty templates, and RTP-only color routing across scheduled, cancelled and instant guarded teleports.
+- Stock styles apply at display time. Existing messages, allow/deny rules, pilot switches and production settings are not migrated. Manually configured values are preserved whenever they differ from the original bundled template.
+
+## THEME-010: full plugin message palette
+
+- Before applying the full theme to the #5 tip, both new exact palette assertions failed for ordinary home and staff/combat output. JDK 21, Maven 3.9.16 offline clean verify after the changes: 110 passed, zero failures, errors or skips.
+- All 119 bundled message leaves preserve their plain words and placeholders. Tests cover color roles, old stored defaults, custom and empty messages, fixed click targets, direct output routing, inventory title contrast and home selection after applying RGB. Dynamic values in stock text are substituted as literal text.
+- No changes to message values on disk, permission or command metadata, world/item/home data or routing. The existing bed-safe fallback for empty/missing configuration is still emitted, with the stock style. Other empty values retain prior behavior. Click actions retain their exact payloads.
+- TeleportManager, RtpManager and RtpCommand retain the pre-theme game logic with all stock styling centralized in Messages; the newcomer presentation and actions from #5 remain unchanged. Scope does not include switching the eligibility clock or any deployment.
+
+## RET-011: accumulated-playtime-only eligibility (fork, 2026-12-15)
+
+- Exact fork main 7839631: 90 tests passed. Focused regressions before replacing the clock: 25 tests, 8 failures and 1 error (an expired queued search reached the deliberately absent destination). In private Leaf 26.3 build 39, the baseline allowed only 1 use with 23 hours played after a 21-day absence, but 3 uses with a recent first join and exactly 1,728,000 or 1,728,001 ticks played. Removing just play_time on a disposable returning profile yielded 0 ticks at join and 34 by quit, confirming that a read-time positive check alone was insufficient.
+- JDK 21, Maven 3.9.16, offline clean verify: 100 tests passed, no failures, errors or skips. Covers the exact cutoff, shorter and overlong configured windows, returning/fresh/unknown profiles, eligibility during queue and warmup, legacy/custom/blank bar text, first-home and rejoin behavior, persisted counters, and all eight bundled rank permission combinations.
+- No command, whitelist, permission-default or activation change. The playtime source and release preflight are documented in retention-pilot.md. Hosted checks, native visuals, approval to enable and deployed behavior remain distinct.

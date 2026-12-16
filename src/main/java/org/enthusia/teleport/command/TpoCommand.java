@@ -1,8 +1,6 @@
 package org.enthusia.teleport.command;
 
-import net.md_5.bungee.api.ChatColor;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -57,11 +55,10 @@ public class TpoCommand implements CommandExecutor {
         Location destination = plugin.getLastLocationManager().getLastLocation(target);
         if (destination == null || destination.getWorld() == null) {
             if (!force) {
-                String raw = msg.rawOr("tpo.unknown-location-warning", "&cNo logout location for &e{target}&c. &e[Teleport to spawn]");
-                raw = raw.replace("{target}", target.getName() == null ? targetName : target.getName());
-                TextComponent component = new TextComponent(ChatColor.translateAlternateColorCodes('&', raw));
-                component.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/tpo " + targetName + " force"));
-                player.spigot().sendMessage(component);
+                msg.sendClickable(player, "tpo.unknown-location-warning",
+                        "&cNo logout location for &e{target}&c. &e[Teleport to spawn]",
+                        Map.of("target", target.getName() == null ? targetName : target.getName()),
+                        ClickEvent.runCommand("/tpo " + targetName + " force"));
                 return true;
             }
 
