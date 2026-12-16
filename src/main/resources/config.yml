@@ -106,6 +106,7 @@ rtp:
     enabled: false
     max-uses: 3
     window-seconds: 86400
+    # Shown after the first successful RTP, while the window and uses remain.
     # Separate top-of-screen bar; leaves aNewbie's action bar untouched.
     boss-bar-enabled: true
 

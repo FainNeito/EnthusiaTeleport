@@ -10,7 +10,7 @@ Production Teleport configuration inspected earlier in this conversation gives f
 
 Hypothesis: an unsatisfactory first wilderness destination with no retry may discourage newcomers. Three total successful RTP uses during the first 24 elapsed hours may improve entry into survival. The additional allowance is optional and disabled by default. A separate top-of-screen boss bar now explains `/rtp`, effective remaining uses and the newcomer window. It leaves aNewbie's action bar and protection state untouched.
 
-Read-only production aNewbie config on October 5 confirmed both action bar and green boss bar enabled. The RTP boss bar appears within the next one-second refresh on join/rejoin for eligible players, stays while uses remain during the first-play window, updates within one second of use and disappears on expiry/exhaustion/permission loss/disconnect. It clears on reload/disable. Higher ranks use their actual computed limits; the time label explicitly refers to the newcomer window rather than rank expiry. `rtp.newcomer.boss-bar-enabled: false` opts out; `rtp.newcomer-boss-bar` in messages.yml customizes the text. No chat onboarding or menu changes are included.
+Read-only production aNewbie config on October 5 confirmed both action bar and green boss bar enabled. The RTP boss bar stays hidden until a first success. It appears within the next one-second refresh after a successful RTP or on rejoin with a recorded use for eligible players, stays while uses remain during the first-play window, updates within one second of use and disappears on expiry/exhaustion/permission loss/disconnect. It clears on reload/disable. Higher ranks use their actual computed limits; the time label explicitly refers to the newcomer window rather than rank expiry. `rtp.newcomer.boss-bar-enabled: false` opts out; `rtp.newcomer-boss-bar` in messages.yml customizes the text. Chat onboarding is a separate switch.
 
 Runtime gate: verify fresh first-play timestamp availability, Java/Bedrock width and simultaneous aNewbie/other boss bars, command discoverability, successful/failed use count display, exhaustion, reconnect and reload/disable cleanup. A local test cannot establish client appearance or newcomer understanding.
 
@@ -22,7 +22,7 @@ Separate Hub source adds an optional Start Survival hotbar item at a nonreserved
 
 Protected destinations: `rtp.excluded-regions: [warzone, spawn, market]` checks the live WorldGuard region objects after safe-location adjustment and at warmup completion. No rank/member/admin teleport bypass exemption. Source locations remain allowed, including spawn, so RTP can start survival. Missing provider/manager/named region blocks RTP; explicit empty list opts out. This restriction is independent of the newcomer pilot. Verify authorized isolated runtime inside/on/outside each boundary, safe-search shifts, region resize during warmup, provider unavailability, no use consumed on rejection, and spawn-to-wilderness success before production activation.
 
-Apply only after review, merge, canonical build, deployment authorization and runtime acceptance. Preserve all other production settings:
+This is a **partial overlay**, never a replacement config. For the isolated pilot use a disposable copy; the only switches on a matching baseline are `rtp.newcomer.enabled` and `onboarding.enabled`. The permission `enthusia.teleport.rtp` is separate and remains false by default. For a future deployment, re-check the actual settings, server whitelist, intended permissions and prior rank migrations. Apply only after review, merge, canonical build, deployment authorization and runtime acceptance. Preserve all other production settings:
 
 ```yaml
 rtp:
@@ -30,11 +30,14 @@ rtp:
     enabled: true
     max-uses: 3
     window-seconds: 86400
+    boss-bar-enabled: true
+onboarding:
+  enabled: true
 ```
 
-This is three total uses, including any already recorded uses. It is not daily replenishment, three extra uses, or a new persistence counter. Eligibility uses Paper's first-play timestamp on this backend, including offline time. The bonus does not extend aNewbie protection. Missing/future timestamps get no bonus. Existing higher finite limits and existing negative computed limits are retained. Existing rank-resolution semantics are not changed by this patch.
+This is three total uses, including any already recorded uses. It is not daily replenishment, three extra uses, or a new persistence counter. Eligibility uses Paper's first-play timestamp on this backend, including offline time. The bonus does not extend aNewbie protection. Missing/future timestamps get no bonus. Existing higher finite limits and existing negative computed limits are retained. The RTP parser now honors the configured full permission nodes and does not add missing grants to an explicit rank policy. Before any rollout, verify existing full-node grants against intended policy, including unlimited access: historical migrations may already have added defaults.
 
-Disable `rtp.newcomer.enabled` to roll back the policy through the normal approved config/reload path. Preserve `rtp_uses.yml`; players who have used more than their resulting normal limit remain exhausted. No resetting or deleting player records is part of rollback.
+Disable `rtp.newcomer.enabled` and `onboarding.enabled` to roll back the policy through the normal approved config/reload path. Preserve `rtp_uses.yml`; players who have used more than their resulting normal limit remain exhausted. No resetting or deleting player records is part of rollback.
 
 ## Measurement gate
 

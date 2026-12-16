@@ -46,7 +46,22 @@ final class NewcomerRtpNoticeTest {
         when(player.isOnline()).thenReturn(true);
         when(player.hasPermission(RTP_PERMISSION)).thenReturn(true);
         when(rtp.getLimit(player)).thenReturn(3);
+        when(rtp.getUses(player.getUniqueId())).thenReturn(1);
         notice = new NewcomerRtpNotice(plugin);
+    }
+
+    @Test
+    void firstJoinAndUnsuccessfulSearchesRemainQuietUntilAUseIsRecorded() {
+        when(rtp.getUses(player.getUniqueId())).thenReturn(0);
+        notice.refresh(player, FIRST);
+        notice.refresh(player, FIRST + 1000);
+        verify(player, never()).showBossBar(any());
+        when(rtp.getUses(player.getUniqueId())).thenReturn(1);
+        notice.refresh(player, FIRST + 2000);
+        verify(player).showBossBar(any());
+        when(rtp.getUses(player.getUniqueId())).thenReturn(0);
+        notice.refresh(player, FIRST + 3000);
+        verify(player).hideBossBar(any());
     }
 
     @Test
@@ -55,12 +70,12 @@ final class NewcomerRtpNoticeTest {
         var capture = ArgumentCaptor.forClass(BossBar.class);
         verify(player).showBossBar(capture.capture());
         BossBar bar = capture.getValue();
-        assertTrue(text(bar).contains("3 left"));
+        assertTrue(text(bar).contains("2 left"));
         assertTrue(text(bar).contains("/rtp"));
         assertTrue(text(bar).contains("24h 0m"));
-        when(rtp.getUses(player.getUniqueId())).thenReturn(1);
+        when(rtp.getUses(player.getUniqueId())).thenReturn(2);
         notice.refresh(player, FIRST + 1000);
-        assertTrue(text(bar).contains("2 left"));
+        assertTrue(text(bar).contains("1 left"));
         verify(player, times(1)).showBossBar(any());
         when(rtp.getUses(player.getUniqueId())).thenReturn(3);
         notice.refresh(player, FIRST + 2000);
