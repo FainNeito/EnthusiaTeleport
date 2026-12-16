@@ -4,6 +4,7 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.entity.Player;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
+import org.enthusia.teleport.domain.rtp.NewcomerRtpPolicy;
 
 /** Main-thread prompts only: never creates a home or invokes a command directly. */
 public final class SurvivalOnboarding {
@@ -14,7 +15,8 @@ public final class SurvivalOnboarding {
     }
 
     public void firstJoin(Player player) {
-        if (!enabled() || !player.isOnline() || !player.hasPermission("enthusia.teleport.rtp")
+        if (!enabled() || !player.isOnline() || player.hasPlayedBefore()
+                || !player.hasPermission("enthusia.teleport.rtp")
                 || !plugin.getPluginConfigManager().current().rtp().enabled()
                 || !plugin.getRtpManager().canUse(player)) {
             return;
@@ -24,8 +26,8 @@ public final class SurvivalOnboarding {
                 ClickEvent.runCommand("/rtp"));
     }
 
-    public void firstSuccessfulRtp(Player player, long now) {
-        if (!enabled() || !player.isOnline() || !withinFirstDay(player.getFirstPlayed(), now)
+    public void firstSuccessfulRtp(Player player) {
+        if (!enabled() || !player.isOnline() || !withinPlaytimeWindow(player)
                 || !player.hasPermission("enthusia.teleport.sethome")
                 || plugin.getHomeManager().getHomeCount(player.getUniqueId()) != 0
                 || plugin.getHomeManager().getHomeLimit(player) <= 0) {
@@ -36,8 +38,11 @@ public final class SurvivalOnboarding {
                 ClickEvent.suggestCommand("/sethome base"));
     }
 
-    private boolean withinFirstDay(long first, long now) {
-        return first > 0 && now >= first && now - first < 86_400_000L;
+    private boolean withinPlaytimeWindow(Player player) {
+        var newcomer = plugin.getPluginConfigManager().current().rtp().newcomer();
+        long window = newcomer != null && newcomer.enabled()
+                ? newcomer.windowSeconds() : NewcomerRtpPolicy.MAX_WINDOW_SECONDS;
+        return NewcomerPlaytime.remainingSeconds(player, window) > 0;
     }
 
     private boolean enabled() {

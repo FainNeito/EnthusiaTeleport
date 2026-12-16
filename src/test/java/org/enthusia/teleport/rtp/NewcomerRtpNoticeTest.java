@@ -2,11 +2,15 @@ package org.enthusia.teleport.rtp;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.ChatColor;
+import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.config.PluginConfig;
@@ -14,11 +18,13 @@ import org.enthusia.teleport.config.PluginConfigManager;
 import org.enthusia.teleport.util.Messages;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
 final class NewcomerRtpNoticeTest {
     private static final String RTP_PERMISSION = "enthusia.teleport.rtp";
-    private static final long FIRST = 1_000_000L;
+    @TempDir Path directory;
+    private Messages messages;
     private NewcomerRtpNotice notice;
     private PluginConfig.RtpSettings settings;
     private Player player;
@@ -31,8 +37,9 @@ final class NewcomerRtpNoticeTest {
         var config = mock(PluginConfig.class);
         settings = mock(PluginConfig.RtpSettings.class);
         player = mock(Player.class);
-        rtp = mock(RtpManager.class);
-        var messages = mock(Messages.class);
+        when(plugin.getDataFolder()).thenReturn(directory.toFile());
+        rtp = spy(new RtpManager(plugin));
+        messages = mock(Messages.class);
         when(plugin.getPluginConfigManager()).thenReturn(manager);
         when(plugin.getRtpManager()).thenReturn(rtp);
         when(plugin.getMessages()).thenReturn(messages);
@@ -42,10 +49,12 @@ final class NewcomerRtpNoticeTest {
         when(settings.enabled()).thenReturn(true);
         when(settings.newcomer()).thenReturn(new PluginConfig.NewcomerRtpSettings(true, 3, 86400));
         when(player.getUniqueId()).thenReturn(UUID.randomUUID());
-        when(player.getFirstPlayed()).thenReturn(FIRST);
+        when(settings.maxUsesDefault()).thenReturn(1);
+        when(settings.rankLimits()).thenReturn(Map.of());
+        when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(0);
         when(player.isOnline()).thenReturn(true);
         when(player.hasPermission(RTP_PERMISSION)).thenReturn(true);
-        when(rtp.getLimit(player)).thenReturn(3);
         when(rtp.getUses(player.getUniqueId())).thenReturn(1);
         notice = new NewcomerRtpNotice(plugin);
     }
@@ -53,20 +62,20 @@ final class NewcomerRtpNoticeTest {
     @Test
     void firstJoinAndUnsuccessfulSearchesRemainQuietUntilAUseIsRecorded() {
         when(rtp.getUses(player.getUniqueId())).thenReturn(0);
-        notice.refresh(player, FIRST);
-        notice.refresh(player, FIRST + 1000);
+        notice.refresh(player);
+        notice.refresh(player);
         verify(player, never()).showBossBar(any());
         when(rtp.getUses(player.getUniqueId())).thenReturn(1);
-        notice.refresh(player, FIRST + 2000);
+        notice.refresh(player);
         verify(player).showBossBar(any());
         when(rtp.getUses(player.getUniqueId())).thenReturn(0);
-        notice.refresh(player, FIRST + 3000);
+        notice.refresh(player);
         verify(player).hideBossBar(any());
     }
 
     @Test
     void remainingUsesUpdateInSameBarAndExhaustionRemovesIt() {
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         var capture = ArgumentCaptor.forClass(BossBar.class);
         verify(player).showBossBar(capture.capture());
         BossBar bar = capture.getValue();
@@ -74,67 +83,69 @@ final class NewcomerRtpNoticeTest {
         assertTrue(text(bar).contains("/rtp"));
         assertTrue(text(bar).contains("24h 0m"));
         when(rtp.getUses(player.getUniqueId())).thenReturn(2);
-        notice.refresh(player, FIRST + 1000);
+        notice.refresh(player);
         assertTrue(text(bar).contains("1 left"));
         verify(player, times(1)).showBossBar(any());
         when(rtp.getUses(player.getUniqueId())).thenReturn(3);
-        notice.refresh(player, FIRST + 2000);
+        notice.refresh(player);
         verify(player).hideBossBar(bar);
     }
 
     @Test
     void actualHigherAndUnlimitedLimitsAreNotAdvertisedAsThree() {
-        when(rtp.getLimit(player)).thenReturn(10);
+        when(settings.maxUsesDefault()).thenReturn(10);
         when(rtp.getUses(player.getUniqueId())).thenReturn(2);
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         var capture = ArgumentCaptor.forClass(BossBar.class);
         verify(player).showBossBar(capture.capture());
         assertTrue(text(capture.getValue()).contains("8 left"));
-        when(rtp.getLimit(player)).thenReturn(-1);
-        notice.refresh(player, FIRST + 1);
+        when(settings.maxUsesDefault()).thenReturn(-1);
+        notice.refresh(player);
         assertTrue(text(capture.getValue()).contains("unlimited"));
     }
 
     @Test
     void permissionLossAndExactExpiryRemoveBar() {
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         when(player.hasPermission(RTP_PERMISSION)).thenReturn(false);
-        notice.refresh(player, FIRST + 1);
+        notice.refresh(player);
         verify(player).hideBossBar(any());
         when(player.hasPermission(RTP_PERMISSION)).thenReturn(true);
-        notice.refresh(player, FIRST + 86_399_999L);
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_727_999);
+        notice.refresh(player);
         var capture = ArgumentCaptor.forClass(BossBar.class);
         verify(player, times(2)).showBossBar(capture.capture());
         assertTrue(text(capture.getValue()).contains("1s"));
-        notice.refresh(player, FIRST + 86_400_000L);
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_728_000);
+        notice.refresh(player);
         verify(player, times(2)).hideBossBar(any());
     }
 
     @Test
-    void disabledNoticeRtpPilotAndInvalidTimestampsNeverShowBar() {
+    void disabledNoticeRtpPilotAndUnknownPlaytimeNeverShowBar() {
         when(settings.newcomer()).thenReturn(new PluginConfig.NewcomerRtpSettings(true, 3, 86400, false));
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         when(settings.newcomer()).thenReturn(new PluginConfig.NewcomerRtpSettings(false, 3, 86400));
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         when(settings.newcomer()).thenReturn(new PluginConfig.NewcomerRtpSettings(true, 3, 86400));
         when(settings.enabled()).thenReturn(false);
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         when(settings.enabled()).thenReturn(true);
-        when(player.getFirstPlayed()).thenReturn(0L);
-        notice.refresh(player, FIRST);
-        when(player.getFirstPlayed()).thenReturn(FIRST + 1);
-        notice.refresh(player, FIRST);
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(-1);
+        notice.refresh(player);
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenThrow(new IllegalStateException());
+        notice.refresh(player);
         verify(player, never()).showBossBar(any());
     }
 
     @Test
     void quitAndClearHideOnlyOwnedBarsAndReleaseDisplay() {
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         var quit = mock(PlayerQuitEvent.class);
         when(quit.getPlayer()).thenReturn(player);
         notice.onQuit(quit);
         verify(player).hideBossBar(any());
-        notice.refresh(player, FIRST + 1);
+        notice.refresh(player);
         notice.clear();
         notice.clear();
         verify(player, times(2)).hideBossBar(any());
@@ -146,21 +157,49 @@ final class NewcomerRtpNoticeTest {
 
     @Test
     void reconnectWithSameUuidReplacesOldPlayerDisplayAndClearsNewOne() {
-        notice.refresh(player, FIRST);
+        notice.refresh(player);
         var oldBar = ArgumentCaptor.forClass(BossBar.class);
         verify(player).showBossBar(oldBar.capture());
         var rejoined = mock(Player.class);
         UUID id = player.getUniqueId();
         when(rejoined.getUniqueId()).thenReturn(id);
-        when(rejoined.getFirstPlayed()).thenReturn(FIRST);
+        when(rejoined.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+        when(rejoined.hasPlayedBefore()).thenReturn(true);
+        when(rejoined.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(250);
         when(rejoined.isOnline()).thenReturn(true);
         when(rejoined.hasPermission(RTP_PERMISSION)).thenReturn(true);
-        when(rtp.getLimit(rejoined)).thenReturn(3);
-        notice.refresh(rejoined, FIRST + 1);
+        notice.refresh(rejoined);
         verify(player).hideBossBar(oldBar.getValue());
         verify(rejoined).showBossBar(any());
         notice.clear();
         verify(rejoined).hideBossBar(any());
         verify(player, times(1)).hideBossBar(any());
+    }
+
+    @Test
+    void returningPlayersSeePlaytimeRemainingInsteadOfAnElapsedDeadline() {
+        when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_690_800); // 31 minutes left
+        when(player.hasPlayedBefore()).thenReturn(true);
+        notice.refresh(player);
+        var capture = ArgumentCaptor.forClass(BossBar.class);
+        verify(player).showBossBar(capture.capture());
+        assertTrue(text(capture.getValue()).contains("31m 0s"));
+        assertTrue(text(capture.getValue()).contains("playtime left"));
+    }
+
+    @Test
+    void exactLegacyLabelBecomesPlaytimeWithoutOverwritingCustomOrBlankTemplates() {
+        String key = "rtp.newcomer-boss-bar";
+        when(messages.rawOr(eq(key), anyString())).thenReturn(
+                "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}",
+                "Custom {time} / {remaining}", "");
+        notice.refresh(player);
+        var capture = ArgumentCaptor.forClass(BossBar.class);
+        verify(player).showBossBar(capture.capture());
+        assertTrue(text(capture.getValue()).contains("playtime left"));
+        notice.refresh(player);
+        assertEquals("Custom 24h 0m / 2 left", text(capture.getValue()));
+        notice.refresh(player);
+        verify(player).hideBossBar(capture.getValue());
     }
 }

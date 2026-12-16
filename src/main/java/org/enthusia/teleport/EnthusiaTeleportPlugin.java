@@ -37,6 +37,7 @@ import org.enthusia.teleport.player.LastLocationManager;
 import org.enthusia.teleport.player.OfflineNameCache;
 import org.enthusia.teleport.request.TeleportRequestManager;
 import org.enthusia.teleport.rtp.RtpManager;
+import org.enthusia.teleport.rtp.NewcomerPlaytime;
 import org.enthusia.teleport.rtp.NewcomerRtpNotice;
 import org.enthusia.teleport.spawn.SpawnManager;
 import org.enthusia.teleport.teleport.TeleportManager;
@@ -285,6 +286,7 @@ public class EnthusiaTeleportPlugin extends JavaPlugin {
         Bukkit.getPluginManager().registerEvents(spawnManager, this);
         Bukkit.getPluginManager().registerEvents(lastLocationManager, this);
         Bukkit.getPluginManager().registerEvents(offlineNameCache, this);
+        Bukkit.getPluginManager().registerEvents(new NewcomerPlaytime(this), this);
         Bukkit.getPluginManager().registerEvents(newcomerRtpNotice, this);
     }
 

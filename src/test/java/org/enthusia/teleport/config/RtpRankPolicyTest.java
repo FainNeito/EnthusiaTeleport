@@ -8,7 +8,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Logger;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.Statistic;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.rtp.RtpManager;
 import org.junit.jupiter.api.Test;
@@ -33,18 +35,20 @@ final class RtpRankPolicyTest {
         var plugin = migrate(yaml);
         var rtp = new RtpManager(plugin);
         var player = mock(Player.class);
+        when(player.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
         var permissions = new HashSet<String>();
         when(player.hasPermission(anyString())).thenAnswer(call -> permissions.contains(call.<String>getArgument(0)));
         String[] nodes = {HIGH, HIGHER, UNLIMITED};
         int[] limits = {1, 10, 20, 20, -1, -1, -1, -1};
         for (int mask = 0; mask < limits.length; mask++) {
             permissions.clear();
+            permissions.add("enthusia.teleport.rtp");
             for (int i = 0; i < nodes.length; i++) {
                 if ((mask & (1 << i)) != 0) permissions.add(nodes[i]);
             }
-            when(player.getFirstPlayed()).thenReturn(System.currentTimeMillis() - 1000);
+            when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(20);
             assertEquals(mask == 0 ? 3 : limits[mask], rtp.getLimit(player));
-            when(player.getFirstPlayed()).thenReturn(1L);
+            when(player.getStatistic(Statistic.PLAY_ONE_MINUTE)).thenReturn(1_728_000);
             assertEquals(limits[mask], rtp.getLimit(player));
         }
         verify(player, never()).hasPermission("enthusia");

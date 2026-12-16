@@ -16,6 +16,10 @@ import org.enthusia.teleport.config.PluginConfig;
 /** Main-thread UI adapter. Never writes protection state or the shared action bar. */
 @SuppressWarnings("PMD.UseConcurrentHashMap") // TaskCoordinator and Paper events access this only on the main thread.
 public final class NewcomerRtpNotice implements Listener {
+    private static final String LEGACY_BAR =
+            "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}";
+    private static final String PLAYTIME_BAR =
+            "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer playtime left: {time}";
     private static final long SECONDS_PER_MINUTE = 60L;
     private static final long SECONDS_PER_HOUR = 3600L;
     private final EnthusiaTeleportPlugin plugin;
@@ -27,10 +31,9 @@ public final class NewcomerRtpNotice implements Listener {
 
     public void tick() {
         var online = new HashSet<UUID>();
-        long now = System.currentTimeMillis();
         for (Player player : Bukkit.getOnlinePlayers()) {
             online.add(player.getUniqueId());
-            refresh(player, now);
+            refresh(player);
         }
         for (UUID id : new HashSet<>(displays.keySet())) {
             if (!online.contains(id)) {
@@ -39,52 +42,40 @@ public final class NewcomerRtpNotice implements Listener {
         }
     }
 
-    void refresh(Player player, long now) {
+    void refresh(Player player) {
         PluginConfig.RtpSettings settings = plugin.getPluginConfigManager().current().rtp();
         PluginConfig.NewcomerRtpSettings newcomer = settings.newcomer();
-        if (!eligible(player, settings, now)) {
+        if (!player.isOnline() || !settings.enabled() || newcomer == null || !newcomer.enabled()
+                || !newcomer.bossBarEnabled()) {
             remove(player.getUniqueId());
             return;
         }
         // Only a completed /rtp counts, never a queued, cancelled or failed search.
         var rtp = plugin.getRtpManager();
         int used = rtp.getUses(player.getUniqueId());
-        int limit = rtp.getLimit(player);
-        if (used == 0 || (limit >= 0 && used >= limit)) {
+        if (used == 0) {
             remove(player.getUniqueId());
             return;
         }
-        String template = plugin.getMessages().rawOr("rtp.newcomer-boss-bar",
-                "&aWilderness RTPs: &f{remaining} &7| &e/rtp &7| &fNewcomer window: {time}");
+        var allowance = rtp.allowance(player);
+        int limit = allowance.limit();
+        if (allowance.remainingSeconds() <= 0 || (limit >= 0 && used >= limit)) {
+            remove(player.getUniqueId());
+            return;
+        }
+        String configured = plugin.getMessages().rawOr("rtp.newcomer-boss-bar", PLAYTIME_BAR);
+        String template = LEGACY_BAR.equals(configured) ? PLAYTIME_BAR : configured;
         if (template.isBlank()) {
             remove(player.getUniqueId());
             return;
         }
         var title = LegacyComponentSerializer.legacyAmpersand().deserialize(template
                 .replace("{remaining}", limit < 0 ? "unlimited" : (limit - used) + " left")
-                .replace("{time}", remainingTime(newcomer, player.getFirstPlayed(), now)));
+                .replace("{time}", remainingTime(allowance.remainingSeconds())));
         show(player, title);
     }
 
-    private boolean eligible(Player player, PluginConfig.RtpSettings settings, long now) {
-        var newcomer = settings.newcomer();
-        return player.isOnline() && player.hasPermission("enthusia.teleport.rtp")
-                && settings.enabled() && newcomer != null && noticeEnabled(newcomer)
-                && validWindow(newcomer, player.getFirstPlayed(), now);
-    }
-
-    private boolean noticeEnabled(PluginConfig.NewcomerRtpSettings newcomer) {
-        return newcomer.enabled() && newcomer.bossBarEnabled() && newcomer.maxUses() > 0
-                && newcomer.windowSeconds() > 0 && newcomer.windowSeconds() <= Long.MAX_VALUE / 1000L;
-    }
-
-    private boolean validWindow(PluginConfig.NewcomerRtpSettings newcomer, long first, long now) {
-        return first > 0 && now >= first && now - first < newcomer.windowSeconds() * 1000L;
-    }
-
-    private String remainingTime(PluginConfig.NewcomerRtpSettings newcomer, long first, long now) {
-        long millis = newcomer.windowSeconds() * 1000L - (now - first);
-        long seconds = millis / 1000L + (millis % 1000L == 0 ? 0 : 1);
+    private String remainingTime(long seconds) {
         if (seconds >= SECONDS_PER_HOUR) return (seconds / SECONDS_PER_HOUR) + "h " + ((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE) + "m";
         if (seconds >= SECONDS_PER_MINUTE) return (seconds / SECONDS_PER_MINUTE) + "m " + (seconds % SECONDS_PER_MINUTE) + "s";
         return seconds + "s";

@@ -26,3 +26,5 @@ No project-local EARS validator or SPEAR state helper exists in this repository.
 
 - [x] RET-008 (2026-12-15, fork): carry the quiet-first-join behavior forward onto current main, prove failures on unchanged code, preserve the existing RTP permission and rank policies through YAML migration, and cover ordinary, higher, and unlimited allowances. See verification.md for local evidence.
 - [x] RET-008 follow-up: revalidate the right to complete a pending RTP when a newcomer window expires or command access changes during warmup. Do not alter general teleport behavior.
+
+- [x] RET-009: reproduce the wall-clock mismatch on fork main 7839631. Replace the timer with accumulated SMP play ticks, protect ambiguous returning accounts, align first-home guidance and the existing bar, and verify permission, rank, persisted-use, queue and warmup behavior. No deployment or switch changes.
