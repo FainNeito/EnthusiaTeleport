@@ -156,7 +156,7 @@ public class RtpManager {
     public void enqueue(Player player) {
         PluginConfig.RtpSettings settings = plugin.getPluginConfigManager().current().rtp();
         if (!settings.enabled()) {
-            plugin.getMessages().sendRetention(player, "rtp.disabled");
+            plugin.getMessages().send(player, "rtp.disabled");
             return;
         }
         RtpSearch search = new RtpSearch(player.getUniqueId(), System.currentTimeMillis());
@@ -172,7 +172,7 @@ public class RtpManager {
             queuedSearches.add(search);
             plugin.getPerformanceMonitor().increment("rtp.queued");
         }
-        plugin.getMessages().sendRetention(player, "rtp.search-queued");
+        plugin.getMessages().send(player, "rtp.search-queued");
     }
 
     public void tickQueue() {
@@ -221,7 +221,7 @@ public class RtpManager {
             return checksRemaining;
         }
         if (search.attempts() >= settings.safety().maxAttemptsPerPlayer()) {
-            plugin.getMessages().sendRetention(player, "teleport.safe-fallback-failed");
+            plugin.getMessages().send(player, "teleport.safe-fallback-failed");
             removeSearch(iterator, "rtp.fail.max_attempts");
             return checksRemaining;
         }
@@ -236,7 +236,7 @@ public class RtpManager {
     }
 
     private void removeTimedOutSearch(Iterator<RtpSearch> iterator, RtpSearch search, Player player) {
-        plugin.getMessages().sendRetention(player, "rtp.search-timeout");
+        plugin.getMessages().send(player, "rtp.search-timeout");
         plugin.getPerformanceMonitor().increment("rtp.fail.timeout");
         plugin.getPerformanceMonitor().increment(search.waitingForChunk() ? "rtp.fail.chunk_timeout" : "rtp.fail.search_timeout");
         if (search.waitingForChunk()) {
@@ -257,7 +257,7 @@ public class RtpManager {
         World world = Bukkit.getWorld(settings.world());
         if (world == null) {
             plugin.getLogger().warning("RTP world not found: " + settings.world());
-            plugin.getMessages().sendRetention(player, "teleport.safe-fallback-failed");
+            plugin.getMessages().send(player, "teleport.safe-fallback-failed");
             plugin.getPerformanceMonitor().increment("rtp.fail.world_missing");
             plugin.getPerformanceMonitor().increment("rtp.fail.failed_world");
             return CandidateRequestStatus.FAILED_REMOVE;
@@ -301,7 +301,7 @@ public class RtpManager {
         // Searches may have been queued while a use was still available. Recheck
         // after the async chunk lookup before starting another teleport.
         if (!canUse(player)) {
-            plugin.getMessages().sendRetention(player, "rtp.limit-reached",
+            plugin.getMessages().send(player, "rtp.limit-reached",
                     Map.of("limit", String.valueOf(getLimit(player))));
             search.requestRemoval("rtp.fail.limit");
             return;
@@ -326,9 +326,12 @@ public class RtpManager {
     }
 
     void startRtpWarmup(Player player, Location destination) {
-        plugin.getTeleportManager().startRtpTeleport(
+        plugin.getTeleportManager().startTeleportGuarded(
                 player,
                 destination,
+                false,
+                null,
+                "teleport.warmup-start",
                 () -> recordSuccessfulRtp(player),
                 // The first-day allowance or a permission can lapse during warmup.
                 point -> player.hasPermission("enthusia.teleport.rtp") && canUse(player) && regionGuard.allows(point)

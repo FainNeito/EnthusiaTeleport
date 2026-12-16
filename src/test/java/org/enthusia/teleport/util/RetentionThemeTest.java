@@ -9,6 +9,7 @@ import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.ChatColor;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -48,16 +49,19 @@ final class RetentionThemeTest {
     }
 
     @Test
-    void sharedTemplateIsThemedOnlyForRetentionAndStockDiskValuesRemainUntouched() throws Exception {
+    void sharedTemplateIsThemedForPlayersOnlyAndStockDiskValuesRemainUntouched() throws Exception {
         String key = "teleport.warmup-start";
         String original = defaults().getString(key);
         var messages = install(defaults());
         var player = mock(Player.class);
         var seconds = Map.of("seconds", "1.6");
-        messages.sendRetention(player, key, seconds);
+        var console = mock(ConsoleCommandSender.class);
         messages.send(player, key, seconds);
-        verify(player).sendMessage(AMP.deserialize("&#FFF6E0Teleporting in &#FFCF1F1.6s&#FFF6E0. Don't move."));
-        verify(player).sendMessage(ChatColor.translateAlternateColorCodes('&', original.replace("{seconds}", "1.6")));
+        messages.send(console, key, seconds);
+        var expected = AMP.deserialize("&#FFF6E0Teleporting in &#FFCF1F1.6s&#FFF6E0. Don't move.");
+        verify(player).sendMessage(org.mockito.ArgumentMatchers.<Component>argThat(
+                actual -> actual != null && expected.compact().equals(actual.compact())));
+        verify(console).sendMessage(ChatColor.translateAlternateColorCodes('&', original.replace("{seconds}", "1.6")));
         assertEquals(original, messages.raw(key));
         assertEquals(original, saved().getString(key));
     }
@@ -73,12 +77,12 @@ final class RetentionThemeTest {
         messages.reload();
         var player = mock(Player.class);
         var seconds = Map.of("seconds", "1.6");
-        messages.sendRetention(player, "teleport.warmup-start", seconds);
         messages.send(player, "teleport.warmup-start", seconds);
-        messages.sendRetention(player, "rtp.limit-reached", Map.of("limit", "3"));
-        messages.sendRetention(player, "teleport.teleported");
+        messages.send(player, "teleport.warmup-start", seconds);
+        messages.send(player, "rtp.limit-reached", Map.of("limit", "3"));
         messages.send(player, "teleport.teleported");
-        messages.sendRetention(player, "rtp.search-timeout");
+        messages.send(player, "teleport.teleported");
+        messages.send(player, "rtp.search-timeout");
         verify(player, times(2)).sendMessage(ChatColor.LIGHT_PURPLE + "Custom 1.6s " + ChatColor.BOLD + "keep still.");
         verify(player).sendMessage(ChatColor.AQUA + "No trips left (3).");
         verify(player, never()).sendMessage(any(Component.class));
@@ -93,7 +97,7 @@ final class RetentionThemeTest {
     void freshDefaultsAndLegacyStockProduceTheSameGoldLimitAndLightWarning() throws Exception {
         var messages = install(new YamlConfiguration());
         var player = mock(Player.class);
-        messages.sendRetention(player, "rtp.limit-reached", Map.of("limit", "3"));
+        messages.send(player, "rtp.limit-reached", Map.of("limit", "3"));
         verify(player).sendMessage(AMP.deserialize(
                 "&#FFD0C6You have used all your random teleports (&#FFCF1F3&#FFD0C6)."));
     }

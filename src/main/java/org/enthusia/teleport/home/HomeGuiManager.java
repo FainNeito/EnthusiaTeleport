@@ -1,8 +1,8 @@
 package org.enthusia.teleport.home;
 
-import net.md_5.bungee.api.ChatColor;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.TextComponent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -17,6 +17,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.teleport.SafeLocationFinder;
 import org.enthusia.teleport.teleport.TeleportManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.*;
@@ -75,7 +76,7 @@ public final class HomeGuiManager implements Listener {
         var holder = new HomeGuiHolder(player.getUniqueId(), destinations.subList(from, end),
                 page, end < destinations.size());
         int size = inventorySizeFor(destinations.size());
-        Inventory inv = Bukkit.createInventory(holder, size, msg.color(msg.rawOr("home.gui.title", "&2Your Homes")));
+        Inventory inv = Bukkit.createInventory(holder, size, msg.inventoryTitle("home.gui.title", "&2Your Homes", Map.of()));
         for (var destination : holder.visible) {
             ItemStack item = new ItemStack(switch (destination.kind()) {
                 case HOME -> Material.OAK_DOOR;
@@ -85,11 +86,13 @@ public final class HomeGuiManager implements Listener {
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
                 String label = destination.kind() == HomeGuiHolder.Kind.BED ? "Bed home: " + destination.name() : destination.name();
-                meta.setDisplayName(ChatColor.GREEN + label);
-                meta.setLore(List.of(ChatColor.GRAY + "World: " + ChatColor.YELLOW + destination.world(),
-                        ChatColor.GRAY + String.format("X: %s Y: %s Z: %s", formatCoordinate(destination.x()),
-                                formatCoordinate(destination.y()), formatCoordinate(destination.z())),
-                        ChatColor.DARK_GRAY + "Click to teleport."));
+                meta.displayName(EnthusiaTheme.chat("&a{name}", Map.of("name", label)));
+                meta.lore(List.of(
+                        EnthusiaTheme.chat("&7World: &e{world}", Map.of("world", destination.world())),
+                        EnthusiaTheme.chat("&7X: {x} Y: {y} Z: {z}",
+                                Map.of("x", formatCoordinate(destination.x()), "y", formatCoordinate(destination.y()),
+                                        "z", formatCoordinate(destination.z()))),
+                        EnthusiaTheme.chat("&8Click to teleport.")));
                 item.setItemMeta(meta);
             }
             inv.addItem(item);
@@ -102,7 +105,7 @@ public final class HomeGuiManager implements Listener {
     private ItemStack pageArrow(String label) {
         ItemStack arrow = new ItemStack(Material.ARROW);
         ItemMeta meta = arrow.getItemMeta();
-        meta.setDisplayName(ChatColor.YELLOW + label);
+        meta.displayName(EnthusiaTheme.chat("&e{label}", Map.of("label", label)));
         arrow.setItemMeta(meta);
         return arrow;
     }
@@ -120,8 +123,7 @@ public final class HomeGuiManager implements Listener {
 
         int size = inventorySizeFor(homes.size());
 
-        String rawTitle = msg.rawOr("admin.homes.gui.title", "&2Homes: &e{target}");
-        String title = msg.color(rawTitle.replace("{target}", targetName));
+        Component title = msg.inventoryTitle("admin.homes.gui.title", "&2Homes: &e{target}", Map.of("target", targetName));
 
         AdminHomeGuiHolder holder = new AdminHomeGuiHolder(viewer.getUniqueId(), target.getUniqueId(), targetName);
         Inventory inv = Bukkit.createInventory(holder, size, title);
@@ -143,7 +145,7 @@ public final class HomeGuiManager implements Listener {
 
         int size = inventorySizeFor(Math.max(1, homes.size()));
 
-        String title = msg.color(msg.rawOr("home.limit-select.title", "&cChoose homes to keep"));
+        Component title = msg.inventoryTitle("home.limit-select.title", "&cChoose homes to keep", Map.of());
 
         HomeLimitGuiHolder holder = new HomeLimitGuiHolder(player.getUniqueId(), limit);
         Inventory inv = Bukkit.createInventory(holder, size, title);
@@ -166,11 +168,8 @@ public final class HomeGuiManager implements Listener {
         ItemStack item = new ItemStack(Material.OAK_DOOR);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            String title = (selected ? ChatColor.GREEN : ChatColor.RED) + name;
-            meta.setDisplayName(title);
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + (selected ? "Selected to keep." : "Click to keep this home."));
-            meta.setLore(lore);
+            meta.displayName(EnthusiaTheme.chat(selected ? "&a{name}" : "&c{name}", Map.of("name", name)));
+            meta.lore(List.of(EnthusiaTheme.chat(selected ? "&7Selected to keep." : "&7Click to keep this home.")));
             item.setItemMeta(meta);
         }
         return item;
@@ -185,19 +184,16 @@ public final class HomeGuiManager implements Listener {
         ItemStack item = new ItemStack(Material.OAK_DOOR);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.GREEN + home.getName());
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + "World: " + ChatColor.YELLOW + home.getWorldName());
-            lore.add(ChatColor.GRAY + String.format("X: %s Y: %s Z: %s",
-                    ChatColor.YELLOW + formatCoordinate(home.getX()),
-                    ChatColor.YELLOW + formatCoordinate(home.getY()),
-                    ChatColor.YELLOW + formatCoordinate(home.getZ())
-            ));
-            lore.add(ChatColor.DARK_GRAY + "Click to teleport.");
+            meta.displayName(EnthusiaTheme.chat("&a{name}", Map.of("name", home.getName())));
+            List<Component> lore = new ArrayList<>();
+            lore.add(EnthusiaTheme.chat("&7World: &e{world}", Map.of("world", home.getWorldName())));
+            lore.add(EnthusiaTheme.chat("&7X: &e{x} Y: {y} Z: {z}",
+                    Map.of("x", formatCoordinate(home.getX()), "y", formatCoordinate(home.getY()), "z", formatCoordinate(home.getZ()))));
+            lore.add(EnthusiaTheme.chat("&8Click to teleport."));
             if (canDelete) {
-                lore.add(ChatColor.DARK_GRAY + "Shift+Right-click to delete.");
+                lore.add(EnthusiaTheme.chat("&8Shift+Right-click to delete."));
             }
-            meta.setLore(lore);
+            meta.lore(lore);
             item.setItemMeta(meta);
         }
         return item;
@@ -213,16 +209,11 @@ public final class HomeGuiManager implements Listener {
         ItemStack item = new ItemStack(mat);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            String title = ready ? "&aConfirm selection" : "&cSelect homes to keep";
-            meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', title));
-            List<String> lore = new ArrayList<>();
-            if (ready) {
-                lore.add(ChatColor.GRAY + "Click to remove unselected homes.");
-            } else {
-                lore.add(ChatColor.GRAY + "Selected: " + ChatColor.YELLOW + selected);
-                lore.add(ChatColor.GRAY + "Needed: " + ChatColor.YELLOW + limit);
-            }
-            meta.setLore(lore);
+            meta.displayName(EnthusiaTheme.chat(ready ? "&aConfirm selection" : "&cSelect homes to keep"));
+            meta.lore(ready
+                    ? List.of(EnthusiaTheme.chat("&7Click to remove unselected homes."))
+                    : List.of(EnthusiaTheme.chat("&7Selected: &e{selected}", Map.of("selected", selected)),
+                              EnthusiaTheme.chat("&7Needed: &e{limit}", Map.of("limit", limit))));
             item.setItemMeta(meta);
         }
         return item;
@@ -232,10 +223,8 @@ public final class HomeGuiManager implements Listener {
         ItemStack item = new ItemStack(Material.BOOK);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(ChatColor.YELLOW + "Home limit: " + limit);
-            List<String> lore = new ArrayList<>();
-            lore.add(ChatColor.GRAY + "Choose exactly " + limit + " homes.");
-            meta.setLore(lore);
+            meta.displayName(EnthusiaTheme.chat("&eHome limit: {limit}", Map.of("limit", limit)));
+            meta.lore(List.of(EnthusiaTheme.chat("&7Choose exactly {limit} homes.", Map.of("limit", limit))));
             item.setItemMeta(meta);
         }
         return item;
@@ -266,20 +255,9 @@ public final class HomeGuiManager implements Listener {
 
         if (!force) {
             if (!finder.isSafeHomeLocation(home.toLocation())) {
-                // Build clickable "[Teleport anyway]" text using messages.yml
-                String raw = msg.rawOr(
-                        "home.unsafe-teleport-warning",
-                        "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]"
-                );
-                raw = raw.replace("{name}", home.getName());
-
-                String colored = ChatColor.translateAlternateColorCodes('&', raw);
-                TextComponent comp = new TextComponent(colored);
-                comp.setClickEvent(new ClickEvent(
-                        ClickEvent.Action.RUN_COMMAND,
-                        "/home " + home.getName() + " force"
-                ));
-                player.spigot().sendMessage(comp);
+                msg.sendClickable(player, "home.unsafe-teleport-warning",
+                        "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
+                        Map.of("name", home.getName()), ClickEvent.runCommand("/home " + home.getName() + " force"));
                 return;
             }
         }
@@ -457,11 +435,16 @@ public final class HomeGuiManager implements Listener {
             return Optional.empty();
         }
         ItemMeta meta = clicked.getItemMeta();
-        if (meta == null || !meta.hasDisplayName()) {
+        if (meta == null) {
             return Optional.empty();
         }
-        String rawName = ChatColor.stripColor(meta.getDisplayName());
-        if (rawName == null || rawName.isEmpty()) {
+        var displayName = meta.displayName();
+        if (displayName == null) {
+            return Optional.empty();
+        }
+        // Read the same plain label rather than depending on serialization of RGB section codes.
+        String rawName = PlainTextComponentSerializer.plainText().serialize(displayName);
+        if (rawName.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(rawName.toLowerCase(Locale.ROOT));

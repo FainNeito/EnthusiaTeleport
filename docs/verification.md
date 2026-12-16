@@ -125,3 +125,10 @@ Overworld, the player respawned beside the anchor with three charges left.
 - Red on unchanged #4: the initial hint and visible bar both failed their new palette assertions; 13 other focused cases passed.
 - Maven 3.9.16 offline clean verify on JDK 21: 101 tests passed, zero errors/failures/skips. Tested visible text and placeholder parity across all 23 templates, command click/suggest actions, stored stock and custom/empty templates, and RTP-only color routing across scheduled, cancelled and instant guarded teleports.
 - Stock styles apply at display time. Existing messages, allow/deny rules, pilot switches and production settings are not migrated. Manually configured values are preserved whenever they differ from the original bundled template.
+
+## THEME-010: full plugin message palette
+
+- Before applying the full theme to the #5 tip, both new exact palette assertions failed for ordinary home and staff/combat output. JDK 21, Maven 3.9.16 offline clean verify after the changes: 110 passed, zero failures, errors or skips.
+- All 119 bundled message leaves preserve their plain words and placeholders. Tests cover color roles, old stored defaults, custom and empty messages, fixed click targets, direct output routing, inventory title contrast and home selection after applying RGB. Dynamic values in stock text are substituted as literal text.
+- No changes to message values on disk, permission or command metadata, world/item/home data or routing. The existing bed-safe fallback for empty/missing configuration is still emitted, with the stock style. Other empty values retain prior behavior. Click actions retain their exact payloads.
+- TeleportManager, RtpManager and RtpCommand retain the pre-theme game logic with all stock styling centralized in Messages; the newcomer presentation and actions from #5 remain unchanged. Scope does not include switching the eligibility clock or any deployment.

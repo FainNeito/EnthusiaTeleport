@@ -3,8 +3,8 @@ package org.enthusia.teleport.util;
 import java.util.Map;
 
 /**
- * Enthusia's retention messages keep the bundled legacy template as the operator's override baseline.
- * The palette is applied only by callers in the new-player and RTP routes; no configuration is rewritten.
+ * Hand-tailored accents for the original retention templates, shared with other routes
+ * when they display exactly the same stock wording. No configuration is rewritten.
  */
 public final class RetentionTheme {
     private static final String CREAM = "&#FFF6E0";

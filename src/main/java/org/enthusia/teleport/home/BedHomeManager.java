@@ -23,6 +23,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
+import org.enthusia.teleport.util.EnthusiaTheme;
 
 import java.io.File;
 import java.io.IOException;
@@ -335,8 +336,8 @@ public final class BedHomeManager implements Listener {
         markDirty();
 
         if (announceNew) {
-            player.sendMessage(plugin.getMessages().color(
-                    "&aSaved this bed as &e(" + name + ")&a. Rename it with &e/bed rename " + name + " <new_name>&a."
+            player.sendMessage(EnthusiaTheme.chat(
+                    "&aSaved this bed as &e({name})&a. Rename it with &e/bed rename {name} <new_name>&a.", Map.of("name", name)
             ));
         }
     }
@@ -605,11 +606,11 @@ public final class BedHomeManager implements Listener {
 
     private void sendBrokenMessage(Player player, String name, String elapsed) {
         if (elapsed == null) {
-            player.sendMessage(plugin.getMessages().color("&cYour bed (&e" + name + "&c) was broken."));
+            player.sendMessage(EnthusiaTheme.chat("&cYour bed (&e{name}&c) was broken.", Map.of("name", name)));
             return;
         }
-        player.sendMessage(plugin.getMessages().color(
-                "&cYour bed (&e" + name + "&c) was broken &e" + elapsed + "&c ago."
+        player.sendMessage(EnthusiaTheme.chat(
+                "&cYour bed (&e{name}&c) was broken &e{elapsed}&c ago.", Map.of("name", name, "elapsed", elapsed)
         ));
     }
 

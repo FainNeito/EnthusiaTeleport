@@ -88,7 +88,7 @@ final class NewcomerRtpIntegrationTest {
         when(player.isOnline()).thenReturn(true);
         var search = new RtpManager.RtpSearch(id, System.currentTimeMillis());
         rtp.validateCandidate(search, player, null, 0, 0, settings);
-        verify(messages).sendRetention(player, "rtp.limit-reached", Map.of("limit", "3"));
+        verify(messages).send(player, "rtp.limit-reached", Map.of("limit", "3"));
         verify(plugin, never()).getTeleportManager();
         assertEquals(3, rtp.getUses(id));
     }

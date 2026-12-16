@@ -26,12 +26,12 @@ public class RtpCommand implements CommandExecutor {
         }
 
         if (!plugin.getPluginConfigManager().current().rtp().enabled()) {
-            msg.sendRetention(player, "rtp.disabled");
+            msg.send(player, "rtp.disabled");
             return true;
         }
 
         if (args.length > 0) {
-            msg.sendRetention(player, "rtp.usage");
+            msg.send(player, "rtp.usage");
             return true;
         }
 
@@ -39,7 +39,7 @@ public class RtpCommand implements CommandExecutor {
 
         if (!rtp.canUse(player)) {
             int limit = rtp.getLimit(player);
-            msg.sendRetention(player, "rtp.limit-reached",
+            msg.send(player, "rtp.limit-reached",
                     Map.of("limit", String.valueOf(limit)));
             return true;
         }

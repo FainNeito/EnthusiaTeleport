@@ -8,6 +8,7 @@ import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.home.Home;
 import org.enthusia.teleport.home.HomeManager;
 import org.enthusia.teleport.teleport.TeleportManager;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Map;
@@ -35,7 +36,7 @@ public class TeleportAdminCommand implements CommandExecutor {
             try {
                 plugin.reloadPlugin();
             } catch (IllegalStateException failure) {
-                sender.sendMessage(msg.color("&c" + failure.getMessage()));
+                EnthusiaTheme.send(sender, "&c{reason}", Map.of("reason", String.valueOf(failure.getMessage())));
                 return true;
             }
             msg.send(sender, "admin.reloaded");
@@ -121,10 +122,10 @@ public class TeleportAdminCommand implements CommandExecutor {
             }
         }
 
-        sender.sendMessage("§e/eteleport reload");
-        sender.sendMessage("§e/eteleport homes clear <player>");
-        sender.sendMessage("§e/eteleport homes del <player> <name>");
-        sender.sendMessage("§e/eteleport homes tp <player> <name>");
+        EnthusiaTheme.send(sender, "&e/eteleport reload");
+        EnthusiaTheme.send(sender, "&e/eteleport homes clear <player>");
+        EnthusiaTheme.send(sender, "&e/eteleport homes del <player> <name>");
+        EnthusiaTheme.send(sender, "&e/eteleport homes tp <player> <name>");
         return true;
     }
 }

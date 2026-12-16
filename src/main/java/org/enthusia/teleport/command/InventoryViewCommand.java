@@ -1,8 +1,7 @@
 package org.enthusia.teleport.command;
 
-import net.md_5.bungee.api.ChatColor;
-import net.md_5.bungee.api.chat.ClickEvent;
-import net.md_5.bungee.api.chat.TextComponent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -22,6 +21,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.invsee.InvseeHolder;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Locale;
@@ -54,7 +54,8 @@ public class InventoryViewCommand implements CommandExecutor, Listener {
         }
 
         if (args.length < 1) {
-            viewer.sendMessage(msg.color("&cUsage: /" + label.toLowerCase(Locale.ROOT) + " <player>"));
+            viewer.sendMessage(EnthusiaTheme.chat("&cUsage: &e/{command} <player>",
+                    Map.of("command", label.toLowerCase(Locale.ROOT))));
             return true;
         }
 
@@ -204,7 +205,7 @@ public class InventoryViewCommand implements CommandExecutor, Listener {
         Inventory gui = Bukkit.createInventory(
                 new InvseeHolder(viewer.getUniqueId(), target.getUniqueId(), InvseeHolder.ViewType.INVENTORY, editable),
                 54,
-                ChatColor.DARK_GREEN + "Inventory: " + target.getName()
+                EnthusiaTheme.inventoryTitle("&2Inventory: &e{target}", Map.of("target", target.getName()))
         );
 
         PlayerInventory targetInventory = target.getInventory();
@@ -230,7 +231,8 @@ public class InventoryViewCommand implements CommandExecutor, Listener {
         gui.setItem(53, filler);
 
         viewer.openInventory(gui);
-        sendSwapHint(viewer, msg.rawOr("invsee.opened-inv", "&aViewing &e{target}&a's inventory."), target.getName(), "/endersee " + target.getName());
+        msg.sendClickable(viewer, "invsee.opened-inv", "&aViewing &e{target}&a's inventory.",
+                Map.of("target", target.getName()), ClickEvent.runCommand("/endersee " + target.getName()));
     }
 
     private void openEnderView(Player viewer, Player target, boolean editable) {
@@ -238,13 +240,14 @@ public class InventoryViewCommand implements CommandExecutor, Listener {
         Inventory gui = Bukkit.createInventory(
                 new InvseeHolder(viewer.getUniqueId(), target.getUniqueId(), InvseeHolder.ViewType.ENDER_CHEST, editable),
                 target.getEnderChest().getSize(),
-                ChatColor.DARK_GREEN + "Ender Chest: " + target.getName()
+                EnthusiaTheme.inventoryTitle("&2Ender Chest: &e{target}", Map.of("target", target.getName()))
         );
         for (int slot = 0; slot < target.getEnderChest().getSize(); slot++) {
             gui.setItem(slot, cloneOrNull(target.getEnderChest().getItem(slot)));
         }
         viewer.openInventory(gui);
-        sendSwapHint(viewer, msg.rawOr("invsee.opened-ender", "&aViewing &e{target}&a's ender chest."), target.getName(), "/invsee " + target.getName());
+        msg.sendClickable(viewer, "invsee.opened-ender", "&aViewing &e{target}&a's ender chest.",
+                Map.of("target", target.getName()), ClickEvent.runCommand("/invsee " + target.getName()));
     }
 
     private void syncHolder(Inventory inventory, InvseeHolder holder) {
@@ -284,18 +287,11 @@ public class InventoryViewCommand implements CommandExecutor, Listener {
         return viewer.hasPermission(inventoryView ? EDIT_PERMISSION : ENDER_EDIT_PERMISSION);
     }
 
-    private void sendSwapHint(Player viewer, String rawMessage, String targetName, String command) {
-        String colored = ChatColor.translateAlternateColorCodes('&', rawMessage.replace("{target}", targetName));
-        TextComponent component = new TextComponent(colored);
-        component.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command));
-        viewer.spigot().sendMessage(component);
-    }
-
     private ItemStack createFiller() {
         ItemStack item = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(" ");
+            meta.displayName(Component.space());
             item.setItemMeta(meta);
         }
         return item;

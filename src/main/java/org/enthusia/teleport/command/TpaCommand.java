@@ -11,6 +11,7 @@ import org.enthusia.teleport.player.TeleportPresence;
 import org.enthusia.teleport.ignore.IgnoreManager;
 import org.enthusia.teleport.request.TeleportRequestManager;
 import org.enthusia.teleport.request.TeleportRequestType;
+import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
 
 import java.util.Map;
@@ -40,7 +41,7 @@ public class TpaCommand implements CommandExecutor {
         }
 
         if (args.length < REQUIRED_ARGS) {
-            player.sendMessage("§cUsage: /" + label + " <player>");
+            player.sendMessage(EnthusiaTheme.chat("&cUsage: &e/{command} <player>", Map.of("command", label)));
             return true;
         }
 

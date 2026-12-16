@@ -4,8 +4,8 @@
 
 config-version: 3
 
-# The new-player hints and /rtp theme apply to unchanged built-in values at display time.
-# Custom and empty values are kept; these shared teleport defaults are unchanged for other commands.
+# The Enthusia palette applies at render time to unchanged built-in player messages.
+# Operators can customize these values as before; custom values are not recolored or migrated.
 
 onboarding.start-survival: "&a&l[Start Survival] &fUse /rtp to find wilderness and build a home."
 onboarding.first-home: "&aFound a place you like? &fUse &e/sethome base &fto save it, then &e/home base &fto return. &7You can explore first."

@@ -44,3 +44,13 @@ Acceptance: relogging, reloading and enabling/disabling the pilot do not reset u
 WHEN an existing installation loads without newcomer settings THE SYSTEM SHALL keep the pilot disabled and preserve the existing RTP settings constructor.
 
 Acceptance: no default gameplay changes; no automatic activation or production edits. Existing uses above the temporarily available limit are preserved when the window expires. The window uses elapsed real time, including offline time, independently of aNewbie's protection timer.
+
+## Full EnthusiaTeleport message theme
+
+WHEN the plugin displays its own stock player text THE SYSTEM SHALL apply the Enthusia palette to chat, the newcomer bar, command feedback, menu titles and item descriptions without changing visible sentences, dispatch, or gameplay.
+
+WHEN an operator-customized template is displayed THE SYSTEM SHALL retain its existing legacy formatting, text and empty-value behavior. Config values and defaults SHALL NOT be rewritten for the visual theme. The bed missing/unavailable path retains its existing fallback for a missing or empty message.
+
+WHEN a stock message includes a player, home, world or other runtime value THE SYSTEM SHALL treat the value as text without reinterpreting it as a style, click action or template.
+
+New-player boss bar appearance and opt-in semantics stay as in RET-009. Player-owned previewed items, command descriptions, permission keys, console and server-owned errors, names, action payloads, and data remain outside the visual changes.
