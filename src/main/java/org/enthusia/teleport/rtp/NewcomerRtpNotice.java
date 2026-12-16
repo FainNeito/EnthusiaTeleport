@@ -46,9 +46,11 @@ public final class NewcomerRtpNotice implements Listener {
             remove(player.getUniqueId());
             return;
         }
-        int limit = plugin.getRtpManager().getLimit(player);
-        int remaining = Math.max(0, limit - plugin.getRtpManager().getUses(player.getUniqueId()));
-        if (limit >= 0 && remaining == 0) {
+        // Only a completed /rtp counts, never a queued, cancelled or failed search.
+        var rtp = plugin.getRtpManager();
+        int used = rtp.getUses(player.getUniqueId());
+        int limit = rtp.getLimit(player);
+        if (used == 0 || (limit >= 0 && used >= limit)) {
             remove(player.getUniqueId());
             return;
         }
@@ -59,7 +61,7 @@ public final class NewcomerRtpNotice implements Listener {
             return;
         }
         var title = LegacyComponentSerializer.legacyAmpersand().deserialize(template
-                .replace("{remaining}", limit < 0 ? "unlimited" : remaining + " left")
+                .replace("{remaining}", limit < 0 ? "unlimited" : (limit - used) + " left")
                 .replace("{time}", remainingTime(newcomer, player.getFirstPlayed(), now)));
         show(player, title);
     }

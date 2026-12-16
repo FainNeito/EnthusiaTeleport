@@ -1,5 +1,10 @@
 # Newcomer RTP pilot requirements
 
+## RET-008 - Quiet discovery without overriding established rank policy
+WHEN an eligible newcomer has no successful RTP uses THE SYSTEM SHALL keep the RTP bar hidden, including after an unsuccessful attempt, while leaving the opt-in Start Survival hint available.
+
+WHEN loading the RTP rank map THE SYSTEM SHALL honor full integer permission paths, including higher and unlimited limits, without automatically adding grants to an existing custom or empty policy. The separate home policy is not changed. Existing command permissions, counts, region safety checks and default-off settings remain authoritative.
+
 ## RET-006 - Survival entry and first-home guidance
 WHEN an opted-in onboarding installation receives a first backend join with enabled RTP and permission THE SYSTEM SHALL show a readable Start Survival action executing the existing `/rtp` command.
 
@@ -13,7 +18,7 @@ WHEN RTP searches for or completes a destination THE SYSTEM SHALL reject any poi
 Acceptance: inspect live WorldGuard region geometry, including overlapping regions and safe-search adjustments; recheck at warmup completion; failed/blocked attempts consume no use. Missing provider, missing configured region or unavailable region manager fails closed for RTP. Destination exclusion is the stated assumption after optional clarification; spawn remains an allowed origin so newcomers can start survival. Other teleports retain their semantics. No production changes.
 
 ## RET-004 - On-screen discovery
-WHILE an online player has RTP permission, an enabled newcomer allowance, a valid unexpired first-play window and remaining RTP uses THE SYSTEM SHALL display a separate boss bar with the effective remaining uses, `/rtp` and time until the newcomer window ends, unless the boss-bar option is disabled.
+WHILE an online player has RTP permission, an enabled newcomer allowance, a valid unexpired first-play window, at least one successful use and remaining RTP uses THE SYSTEM SHALL display a separate boss bar with the effective remaining uses, `/rtp` and time until the newcomer window ends, unless the boss-bar option is disabled.
 
 Acceptance: higher rank limits are reflected; unlimited limits say unlimited. Refresh once per second; remove on exhaustion, expiry, permission loss, disconnect, config reload and plugin disable. Do not write to the action bar used by aNewbie. No aNewbie API dependency. Java/Bedrock layout remains a client acceptance gate.
 
