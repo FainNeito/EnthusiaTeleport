@@ -15,7 +15,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.scheduler.BukkitRunnable;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 import org.bukkit.scheduler.BukkitTask;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
 import org.enthusia.teleport.api.CancelReason;
@@ -73,7 +74,7 @@ public final class TeleportManager implements TeleportApi, Listener {
     private static class ActiveTeleport {
         private final UUID playerId;
         private final Location origin;
-        private final BukkitTask task;
+        private BukkitTask task;
         private final Player anchor;
         private final Runnable onSuccess;
         private final boolean cancelOnAnchorCombat;
@@ -270,7 +271,17 @@ public final class TeleportManager implements TeleportApi, Listener {
                               String warmupKey,
                               Runnable onSuccess,
                               TeleportFlags flags) {
-        startTeleport(player, () -> target, useSafeSearch, anchor, warmupKey, onSuccess, flags);
+        startTeleport(player, new FixedTarget(target, null, ignored -> true), useSafeSearch, anchor, warmupKey, onSuccess, flags);
+    }
+
+    private record FixedTarget(Location point, Location bed, Predicate<Location> allowed)
+            implements Supplier<Location> {
+        public Location get() { return point; }
+    }
+
+    public void startBedTeleport(Player player, Location point, Location bed, Predicate<Location> valid) {
+        startTeleport(player, new FixedTarget(point, bed, valid), true, null,
+                "bed.warmup-start", null, TeleportFlags.standard());
     }
 
     /**
@@ -340,11 +351,6 @@ public final class TeleportManager implements TeleportApi, Listener {
         boolean bypassCooldown = bypassAll || flags.bypassCooldown;
         boolean bypassWarmup = bypassAll || flags.bypassWarmup;
         double warmup = bypassWarmup ? 0.0D : getEffectiveWarmupSeconds(player.getUniqueId());
-        if (warmup <= INSTANT_WARMUP_THRESHOLD_SECONDS) {
-            completeTeleport(player, targetSupplier.get(), useSafeSearch, anchor, !bypassCooldown, flags.recordBack, onSuccess);
-            return;
-        }
-
         scheduleWarmup(player, targetSupplier, useSafeSearch, anchor, warmupKey, onSuccess, flags,
                 bypassCooldown, warmup, cancelOnAnchorCombat);
     }
@@ -387,18 +393,36 @@ public final class TeleportManager implements TeleportApi, Listener {
                                 double warmup,
                                 boolean cancelOnAnchorCombat) {
         cancelTeleport(player.getUniqueId(), null);
-        messages.send(player, warmupKey, Map.of("seconds", String.format(java.util.Locale.US, "%.1f", warmup)));
+        boolean instant = warmup <= INSTANT_WARMUP_THRESHOLD_SECONDS;
+        if (!instant) {
+            messages.send(player, warmupKey, Map.of("seconds", String.format(java.util.Locale.US, "%.1f", warmup)));
+        }
+        UUID playerId = player.getUniqueId();
+        ActiveTeleport active = new ActiveTeleport(playerId, player.getLocation().clone(), null,
+                anchor, onSuccess, cancelOnAnchorCombat);
+        activeTeleports.put(playerId, active);
+        FixedTarget fixed = targetSupplier instanceof FixedTarget f ? f : null;
+        CompletableFuture<Void> initialLoad;
+        try {
+            initialLoad = !instant && fixed != null
+                    ? DestinationChunks.load(fixed.point(), useSafeSearch ? safeFinder.radius() : 0, fixed.bed())
+                    : null;
+        } catch (RuntimeException error) {
+            activeTeleports.remove(playerId, active);
+            messages.send(player, "teleport.failed");
+            return;
+        }
+        Runnable finish = new Runnable() {
+            private CompletableFuture<Void> loading = initialLoad;
+            private int remaining = 200;
 
-        Location origin = player.getLocation().clone();
-        BukkitTask task = new BukkitRunnable() {
             @Override
             public void run() {
-                UUID playerId = player.getUniqueId();
-                ActiveTeleport active = activeTeleports.get(playerId);
-                if (active == null) {
+                if (activeTeleports.get(playerId) != active) return;
+                if (!player.isOnline()) {
+                    cancelTeleport(playerId, null);
                     return;
                 }
-
                 // The CombatLogX tag event normally cancels these immediately. Recheck
                 // authoritative state at completion as a fail-closed backstop so a
                 // future event-registration/API problem cannot become a combat escape.
@@ -414,16 +438,43 @@ public final class TeleportManager implements TeleportApi, Listener {
                     return;
                 }
 
-                if (!activeTeleports.remove(playerId, active)) {
+                Location target = null;
+                try {
+                    if (loading != null && loading.isCompletedExceptionally()) {
+                        fail();
+                        return;
+                    }
+                    if (loading == null || loading.isDone()) {
+                        // Re-read dynamic targets after loading. No world access from a worker.
+                        target = targetSupplier.get();
+                        loading = DestinationChunks.load(target, useSafeSearch ? safeFinder.radius() : 0,
+                                fixed == null ? null : fixed.bed());
+                    }
+                } catch (RuntimeException error) {
+                    fail();
+                    plugin.getLogger().warning("Teleport preparation failed: " + error);
                     return;
                 }
-                Location liveTarget = targetSupplier.get();
-                completeTeleport(player, liveTarget, useSafeSearch, anchor, !bypassCooldown, flags.recordBack, active.onSuccess);
+                if (loading != null) {
+                    if (--remaining <= 0) fail();
+                    else active.task = Bukkit.getScheduler().runTaskLater(plugin, this, 1L);
+                    return;
+                }
+                if (!activeTeleports.remove(playerId, active)) return;
+                if (fixed != null && !fixed.allowed().test(target)) {
+                    messages.send(player, "teleport.safe-fallback-failed");
+                    return;
+                }
+                completeTeleport(player, target, useSafeSearch, anchor, !bypassCooldown,
+                        flags.recordBack, active.onSuccess);
             }
-        }.runTaskLater(plugin, (long) Math.ceil(warmup * TICKS_PER_SECOND));
 
-        activeTeleports.put(player.getUniqueId(), new ActiveTeleport(
-                player.getUniqueId(), origin, task, anchor, onSuccess, cancelOnAnchorCombat));
+            private void fail() {
+                if (activeTeleports.remove(playerId, active)) messages.send(player, "teleport.failed");
+            }
+        };
+        if (instant) finish.run();
+        else active.task = Bukkit.getScheduler().runTaskLater(plugin, finish, (long) Math.ceil(warmup * TICKS_PER_SECOND));
     }
 
     private void completeTeleport(Player player,
@@ -444,7 +495,7 @@ public final class TeleportManager implements TeleportApi, Listener {
             return;
         }
 
-        active.task.cancel();
+        if (active.task != null) active.task.cancel();
         if (reason != null) {
             plugin.getPerformanceMonitor().increment("teleport.warmup_cancelled." + reason.name().toLowerCase(java.util.Locale.ROOT));
         }

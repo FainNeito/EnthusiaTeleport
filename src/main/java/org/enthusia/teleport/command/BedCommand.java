@@ -219,13 +219,6 @@ public class BedCommand implements CommandExecutor, Listener {
 
         BedHomeManager beds = plugin.getBedHomeManager();
         Messages msg = plugin.getMessages();
-        if (!beds.isBedPresent(home)) {
-            beds.deleteBed(player.getUniqueId(), home.getName());
-            beds.saveAll();
-            player.sendMessage(EnthusiaTheme.chat("&cYour bed (&e{name}&c) is missing.", Map.of("name", home.getName())));
-            return;
-        }
-
         Location initialLocation = home.toLocation();
         if (initialLocation == null || initialLocation.getWorld() == null) {
             sendOrFallback(msg, player, "bed.missing", "&cYour bed is missing or unavailable.");
@@ -238,13 +231,16 @@ public class BedCommand implements CommandExecutor, Listener {
         }
 
         String bedKey = home.getKey();
-        tpMgr.startTeleportDynamic(
-                player,
-                () -> beds.resolveTeleportLocation(player.getUniqueId(), bedKey),
-                true,
-                null,
-                "bed.warmup-start"
-        );
+        Location block = new Location(initialLocation.getWorld(), home.getBedX(), home.getBedY(), home.getBedZ());
+        tpMgr.startBedTeleport(player, initialLocation, block, ignored -> {
+            // Never delete a replacement, or a bed whose chunk failed to load.
+            if (beds.getBed(player.getUniqueId(), bedKey) != home) return false;
+            if (Bukkit.getWorld(home.getWorldName()) != initialLocation.getWorld()) return false;
+            if (beds.isBedPresent(home)) return true;
+            beds.deleteBed(player.getUniqueId(), home.getName());
+            beds.saveAll();
+            return false;
+        });
     }
 
     private boolean listBeds(Player player) {

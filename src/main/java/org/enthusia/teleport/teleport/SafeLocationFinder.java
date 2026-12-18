@@ -10,6 +10,8 @@ public class SafeLocationFinder {
 
     private final int radius;
 
+    int radius() { return radius; }
+
     public SafeLocationFinder(int radius) {
         this.radius = radius;
     }
