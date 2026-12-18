@@ -23,6 +23,81 @@ import static org.mockito.Mockito.*;
 
 final class TeleportFeedbackTest {
     @Test
+    void failedChunkRequestDoesNotCheckOrDeleteABed() {
+        var f = new Fixture(1.6);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startBedTeleport(f.player, f.destination, f.destination, target -> {
+                throw new AssertionError("Bed checked before chunk was available");
+            });
+            f.lastWarmup(1).run();
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
+    void coldDestinationRevalidatesAndFinishesExactlyOnce() {
+        var f = new Fixture(1.6);
+        var pending = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(pending);
+        var success = mock(Runnable.class);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startTeleport(f.player, f.destination, false, null, "teleport.warmup-start", success);
+            f.lastWarmup(1).run();
+            verifyNoInteractions(success);
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            pending.complete(mock(org.bukkit.Chunk.class));
+            var retry = f.lastWarmup(2);
+            retry.run();
+            retry.run();
+            verify(success).run();
+            verify(f.player).teleport(f.destination);
+        }
+    }
+
+    @Test
+    void safetySearchCoversNegativeBordersAndSeparateBedChunk() {
+        var world = mock(World.class);
+        when(world.getChunkAtAsync(anyInt(), anyInt(), eq(true)))
+                .thenReturn(new java.util.concurrent.CompletableFuture<>());
+        DestinationChunks.load(new Location(world, 0, 64, 0), 4, new Location(world, -17, 64, 0));
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 0; z++) verify(world).getChunkAtAsync(x, z, true);
+        }
+        verify(world).getChunkAtAsync(-2, 0, true);
+        verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+    }
+
+    @Test
+    void unloadedDestinationWaitsForChunksAndCanBeCancelled() {
+        var f = new Fixture(1.6);
+        var pending = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(pending);
+        var success = mock(Runnable.class);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startTeleport(f.player, f.destination, false, null, "teleport.warmup-start", success);
+            f.lastWarmup(1).run();
+            verify(f.player, never()).teleport(any(Location.class));
+            verify(f.world).getChunkAtAsync(6, 6, true);
+            manager.cancelTeleport(f.id, null);
+            pending.complete(mock(org.bukkit.Chunk.class));
+            f.lastWarmup(2).run();
+            verifyNoInteractions(success);
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
     void guardedAndOrdinaryTeleportShareFeedbackAndSuccessPath() {
         var f = new Fixture(1.6);
         var rtp = mock(Runnable.class);
@@ -98,6 +173,7 @@ final class TeleportFeedbackTest {
             when(plugin.getMessages()).thenReturn(messages);
             when(plugin.getCombatManager()).thenReturn(mock(CombatTagManager.class));
             when(plugin.getPerformanceMonitor()).thenReturn(mock(PerformanceMonitor.class));
+            when(world.isChunkLoaded(anyInt(), anyInt())).thenReturn(true);
             when(world.getName()).thenReturn("world");
             when(player.getUniqueId()).thenReturn(id);
             when(player.isOnline()).thenReturn(true);
