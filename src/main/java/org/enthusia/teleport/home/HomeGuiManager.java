@@ -15,7 +15,6 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.enthusia.teleport.EnthusiaTeleportPlugin;
-import org.enthusia.teleport.teleport.SafeLocationFinder;
 import org.enthusia.teleport.teleport.TeleportManager;
 import org.enthusia.teleport.util.EnthusiaTheme;
 import org.enthusia.teleport.util.Messages;
@@ -251,24 +250,20 @@ public final class HomeGuiManager implements Listener {
         }
 
         TeleportManager tp = plugin.getTeleportManager();
-        SafeLocationFinder finder = tp.getSafeFinder();
-
-        if (!force) {
-            if (!finder.isSafeHomeLocation(home.toLocation())) {
+        tp.startHomeTeleport(player, home.toLocation(), destination -> {
+            if (hm.getHome(player.getUniqueId(), name) != home || destination == null
+                    || !destination.equals(home.toLocation())) {
+                msg.send(player, "home.unavailable");
+                return false;
+            }
+            if (!force && !tp.getSafeFinder().isSafeHomeLocation(destination)) {
                 msg.sendClickable(player, "home.unsafe-teleport-warning",
                         "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
                         Map.of("name", home.getName()), ClickEvent.runCommand("/home " + home.getName() + " force"));
-                return;
+                return false;
             }
-        }
-
-        tp.startTeleport(
-                player,
-                home.toLocation(),
-                false, // homes already checked for safety before (unless force)
-                null,
-                "teleport.warmup-start"
-        );
+            return true;
+        });
     }
 
     public void teleportAdminToHome(Player player, OfflinePlayer target, Home home) {

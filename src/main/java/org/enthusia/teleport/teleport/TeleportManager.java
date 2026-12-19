@@ -14,6 +14,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
@@ -279,6 +280,12 @@ public final class TeleportManager implements TeleportApi, Listener {
         public Location get() { return point; }
     }
 
+    /** The validator owns home-specific feedback and runs only after loading, on the tick thread. */
+    public void startHomeTeleport(Player player, Location point, Predicate<Location> valid) {
+        startTeleport(player, new FixedTarget(point, null, valid), false, null,
+                "teleport.warmup-start", null, TeleportFlags.standard());
+    }
+
     public void startBedTeleport(Player player, Location point, Location bed, Predicate<Location> valid) {
         startTeleport(player, new FixedTarget(point, bed, valid), true, null,
                 "bed.warmup-start", null, TeleportFlags.standard());
@@ -409,11 +416,12 @@ public final class TeleportManager implements TeleportApi, Listener {
                     : null;
         } catch (RuntimeException error) {
             activeTeleports.remove(playerId, active);
-            messages.send(player, "teleport.failed");
+            loadFailure(player, "prefetch " + error.getClass().getSimpleName());
             return;
         }
         Runnable finish = new Runnable() {
             private CompletableFuture<Void> loading = initialLoad;
+            private boolean prefetch = initialLoad != null;
             private int remaining = 200;
 
             @Override
@@ -440,37 +448,43 @@ public final class TeleportManager implements TeleportApi, Listener {
 
                 Location target = null;
                 try {
-                    if (loading != null && loading.isCompletedExceptionally()) {
-                        fail();
+                    // The speculative warmup request can fail even if the chunk is now ready.
+                    // Recheck once before giving up. Never repeat the actual player teleport.
+                    if (loading != null && loading.isCompletedExceptionally() && !prefetch) {
+                        fail("chunk request failed");
                         return;
                     }
                     if (loading == null || loading.isDone()) {
+                        prefetch = false;
                         // Re-read dynamic targets after loading. No world access from a worker.
                         target = targetSupplier.get();
                         loading = DestinationChunks.load(target, useSafeSearch ? safeFinder.radius() : 0,
                                 fixed == null ? null : fixed.bed());
+                        if (loading != null && loading.isCompletedExceptionally()) {
+                            fail("chunk request failed");
+                            return;
+                        }
                     }
                 } catch (RuntimeException error) {
-                    fail();
-                    plugin.getLogger().warning("Teleport preparation failed: " + error);
+                    fail("preparation " + error.getClass().getSimpleName());
                     return;
                 }
                 if (loading != null) {
-                    if (--remaining <= 0) fail();
+                    if (--remaining <= 0) fail("chunk timeout");
                     else active.task = Bukkit.getScheduler().runTaskLater(plugin, this, 1L);
                     return;
                 }
                 if (!activeTeleports.remove(playerId, active)) return;
                 if (fixed != null && !fixed.allowed().test(target)) {
-                    messages.send(player, "teleport.safe-fallback-failed");
+                    if (fixed.bed() != null) messages.send(player, "teleport.safe-fallback-failed");
                     return;
                 }
                 completeTeleport(player, target, useSafeSearch, anchor, !bypassCooldown,
                         flags.recordBack, active.onSuccess);
             }
 
-            private void fail() {
-                if (activeTeleports.remove(playerId, active)) messages.send(player, "teleport.failed");
+            private void fail(String reason) {
+                if (activeTeleports.remove(playerId, active)) loadFailure(player, reason);
             }
         };
         if (instant) finish.run();
@@ -583,6 +597,28 @@ public final class TeleportManager implements TeleportApi, Listener {
         }
     }
 
+    private void loadFailure(Player player, String reason) {
+        messages.send(player, "teleport.load-failed");
+        plugin.getLogger().warning("Teleport preparation failed for " + player.getName() + " (" + reason + ")");
+    }
+
+    // Scoped to the synchronous Bukkit call. Observe the final event without changing it.
+    private static final class Attempt {
+        final Player player;
+        PlayerTeleportEvent event;
+        Attempt(Player player) { this.player = player; }
+    }
+
+    private Attempt attempt;
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void observeTeleport(PlayerTeleportEvent event) {
+        if (attempt != null && attempt.player == event.getPlayer()
+                && event.getCause() == PlayerTeleportEvent.TeleportCause.PLUGIN) {
+            attempt.event = event;
+        }
+    }
+
     private boolean doTeleport(Player player, Location target, boolean useSafeSearch, Player anchor, boolean applyCooldown, boolean recordBack) {
         if (!player.isOnline()) {
             return false;
@@ -599,9 +635,23 @@ public final class TeleportManager implements TeleportApi, Listener {
             player.removePassenger(passenger);
         }
 
-        boolean success = player.teleport(destination);
+        Attempt previous = attempt;
+        Attempt current = new Attempt(player);
+        boolean success;
+        attempt = current;
+        try {
+            success = player.teleport(destination);
+        } finally {
+            attempt = previous;
+        }
         if (!success) {
-            messages.send(player, "teleport.failed");
+            restorePassengers(player, passengers);
+            boolean cancelled = current.event != null && current.event.isCancelled();
+            messages.send(player, cancelled ? "teleport.failed" : "teleport.move-failed");
+            plugin.getLogger().warning("Teleport refused for " + player.getName()
+                    + " (event=" + (current.event == null ? "absent" : cancelled ? "cancelled" : "observed")
+                    + ", sleeping=" + player.isSleeping() + ", dead=" + player.isDead()
+                    + ", riding=" + player.isInsideVehicle() + ", passengers=" + passengers.size() + ")");
             return false;
         }
 

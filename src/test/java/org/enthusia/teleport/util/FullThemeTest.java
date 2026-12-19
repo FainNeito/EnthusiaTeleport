@@ -73,7 +73,7 @@ final class FullThemeTest {
             assertEquals(stock, messages.raw(key), key);
             inspected++;
         }
-        assertEquals(119, inspected);
+        assertEquals(122, inspected);
         assertEquals(yaml.getValues(true).keySet(), saved().getValues(true).keySet());
     }
 
