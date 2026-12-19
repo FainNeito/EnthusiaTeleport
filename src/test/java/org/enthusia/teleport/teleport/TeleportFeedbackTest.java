@@ -23,6 +23,97 @@ import static org.mockito.Mockito.*;
 
 final class TeleportFeedbackTest {
     @Test
+    void homesDoNotReadColdBlocksBeforeWarmupAndRespectDeletedHomes() {
+        var f = new Fixture(2.5);
+        var homes = mock(org.enthusia.teleport.home.HomeManager.class);
+        var home = mock(org.enthusia.teleport.home.Home.class);
+        when(home.toLocation()).thenReturn(f.destination);
+        when(homes.getHome(f.id, "base")).thenReturn(home);
+        when(f.plugin.getHomeManager()).thenReturn(homes);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(new java.util.concurrent.CompletableFuture<>());
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            when(f.plugin.getTeleportManager()).thenReturn(manager);
+            new org.enthusia.teleport.home.HomeGuiManager(f.plugin).teleportToHome(f.player, "base", false);
+            verify(f.world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+            verify(f.world).getChunkAtAsync(6, 6, true);
+            manager.cancelTeleport(f.id, null);
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            new org.enthusia.teleport.home.HomeGuiManager(f.plugin).teleportToHome(f.player, "base", true);
+            when(homes.getHome(f.id, "base")).thenReturn(null);
+            f.lastWarmup(2).run();
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
+    void homesCheckSafetyAtCompletionAndKeepTheUnsafePrompt() {
+        var f = new Fixture(2.5);
+        var homes = mock(org.enthusia.teleport.home.HomeManager.class);
+        var home = mock(org.enthusia.teleport.home.Home.class);
+        when(home.getName()).thenReturn("base");
+        when(home.toLocation()).thenReturn(f.destination);
+        when(homes.getHome(f.id, "base")).thenReturn(home);
+        when(f.plugin.getHomeManager()).thenReturn(homes);
+        var finder = mock(SafeLocationFinder.class);
+        when(finder.isSafeHomeLocation(f.destination)).thenReturn(false, true);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = spy(new TeleportManager(f.plugin));
+            doReturn(finder).when(manager).getSafeFinder();
+            when(f.plugin.getTeleportManager()).thenReturn(manager);
+            var gui = new org.enthusia.teleport.home.HomeGuiManager(f.plugin);
+            gui.teleportToHome(f.player, "base", false);
+            verifyNoInteractions(finder);
+            f.lastWarmup(1).run();
+            verify(f.messages).sendClickable(eq(f.player), eq("home.unsafe-teleport-warning"),
+                    anyString(), eq(Map.of("name", "base")), any());
+            verify(f.player, never()).teleport(any(Location.class));
+            gui.teleportToHome(f.player, "base", false);
+            f.lastWarmup(2).run();
+            verify(f.player).teleport(f.destination);
+        }
+    }
+
+    @Test
+    void homeRecoversWhenPrefetchFailedButChunkIsReadyByWarmupEnd() {
+        var f = new Fixture(2.5);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false, true);
+        when(f.world.getChunkAtAsync(6, 6, true))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startHomeTeleport(f.player, f.destination, ignored -> true);
+            f.lastWarmup(1).run();
+            verify(f.player).teleport(f.destination);
+        }
+    }
+
+    @Test
+    void serverCancellationIsRespectedAndNeverRetried() {
+        var f = new Fixture(0);
+        var manager = new TeleportManager(f.plugin);
+        var event = mock(org.bukkit.event.player.PlayerTeleportEvent.class);
+        when(event.getPlayer()).thenReturn(f.player);
+        when(event.getCause()).thenReturn(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.PLUGIN);
+        when(event.isCancelled()).thenReturn(true);
+        when(f.player.teleport(f.destination)).thenAnswer(invocation -> {
+            manager.observeTeleport(event);
+            return false;
+        }).thenReturn(false);
+        manager.startHomeTeleport(f.player, f.destination, ignored -> true);
+        verify(f.player).teleport(f.destination);
+        verify(f.messages).send(f.player, "teleport.failed");
+        manager.startHomeTeleport(f.player, f.destination, ignored -> true);
+        verify(f.messages).send(f.player, "teleport.move-failed");
+        verify(f.player, times(2)).teleport(f.destination);
+        verify(f.messages, never()).send(f.player, "teleport.teleported");
+    }
+
+    @Test
     void failedChunkRequestDoesNotCheckOrDeleteABed() {
         var f = new Fixture(1.6);
         when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
@@ -35,6 +126,7 @@ final class TeleportFeedbackTest {
                 throw new AssertionError("Bed checked before chunk was available");
             });
             f.lastWarmup(1).run();
+            verify(f.messages).send(f.player, "teleport.load-failed");
             verify(f.player, never()).teleport(any(Location.class));
         }
     }
@@ -165,6 +257,7 @@ final class TeleportFeedbackTest {
             var api = mock(PluginConfigManager.class);
             var config = mock(PluginConfig.class);
             var settings = mock(PluginConfig.TeleportSettings.class);
+            when(plugin.getLogger()).thenReturn(mock(java.util.logging.Logger.class));
             when(plugin.getPluginConfigManager()).thenReturn(api);
             when(api.current()).thenReturn(config);
             when(config.teleport()).thenReturn(settings);
