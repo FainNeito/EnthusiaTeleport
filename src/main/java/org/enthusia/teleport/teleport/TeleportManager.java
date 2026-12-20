@@ -77,6 +77,11 @@ public final class TeleportManager implements TeleportApi, Listener {
         private final UUID playerId;
         private final Location origin;
         private BukkitTask task;
+        private DestinationChunks.Tickets.Lease lease;
+
+        private void release() {
+            if (lease != null) lease.close();
+        }
         private final Player anchor;
         private final Runnable onSuccess;
         private final boolean cancelOnAnchorCombat;
@@ -96,6 +101,7 @@ public final class TeleportManager implements TeleportApi, Listener {
         }
     }
 
+    private final DestinationChunks.Tickets tickets;
     private final EnthusiaTeleportPlugin plugin;
     private final Messages messages;
     private final BackManager backManager;
@@ -114,6 +120,7 @@ public final class TeleportManager implements TeleportApi, Listener {
 
     public TeleportManager(EnthusiaTeleportPlugin plugin) {
         this.plugin = plugin;
+        this.tickets = new DestinationChunks.Tickets(plugin);
         this.messages = plugin.getMessages();
         this.backManager = plugin.getBackManager();
         reloadSettings();
@@ -418,14 +425,20 @@ public final class TeleportManager implements TeleportApi, Listener {
         activeTeleports.put(playerId, active);
         FixedTarget fixed = targetSupplier instanceof FixedTarget f ? f : null;
         boolean personal = fixed != null && fixed.kind() != Kind.OTHER;
-        int radius = fixed != null && fixed.kind() == Kind.ANCHOR ? 1 : (useSafeSearch ? safeFinder.radius() : 0);
+        if (personal) active.lease = tickets.new Lease();
+        double radius = personal ? switch (fixed.kind()) {
+            case HOME -> SafeLocationFinder.HOME_HALF_WIDTH;
+            case ANCHOR -> 1;
+            default -> safeFinder.radius();
+        } : (useSafeSearch ? safeFinder.radius() : 0);
         CompletableFuture<Void> initialLoad;
         try {
             initialLoad = !instant && fixed != null
-                    ? DestinationChunks.load(fixed.point(), radius, fixed.bed())
+                    ? DestinationChunks.prepare(fixed.point(), radius, fixed.bed(), active.lease, false)
                     : null;
         } catch (RuntimeException error) {
             activeTeleports.remove(playerId, active);
+            active.release();
             loadFailure(player, "prefetch " + error.getClass().getSimpleName());
             return;
         }
@@ -440,14 +453,14 @@ public final class TeleportManager implements TeleportApi, Listener {
             // Recheck the entire landing area and bed before inspecting any blocks.
             private void waitForHome() {
                 Location point = fixed.point();
-                if (loading == null) loading = DestinationChunks.load(point, radius, fixed.bed());
+                if (loading == null) loading = DestinationChunks.prepare(point, radius, fixed.bed(), active.lease, false);
                 if (loading == null) return;
                 if (DestinationChunks.ready(point, radius, fixed.bed())) {
                     loading = null;
                     return;
                 }
                 if (urgent == null && (loading.isDone() || LIMIT - remaining >= PRIORITY_AFTER)) {
-                    urgent = DestinationChunks.urgent(point, radius, fixed.bed());
+                    urgent = DestinationChunks.prepare(point, radius, fixed.bed(), active.lease, true);
                     if (urgent == null || DestinationChunks.ready(point, radius, fixed.bed())) {
                         loading = null;
                         return;
@@ -524,20 +537,27 @@ public final class TeleportManager implements TeleportApi, Listener {
                     return;
                 }
                 if (!activeTeleports.remove(playerId, active)) return;
-                if (personal) {
-                    target = fixed.resolve().apply(target);
-                    if (target == null) {
-                        if (fixed.kind() == Kind.BED) messages.send(player, "bed.missing");
-                        if (fixed.kind() == Kind.ANCHOR) messages.send(player, "anchor.unavailable");
-                        return;
+                try {
+                    if (personal) {
+                        target = fixed.resolve().apply(target);
+                        if (target == null) {
+                            if (fixed.kind() == Kind.BED) messages.send(player, "bed.missing");
+                            if (fixed.kind() == Kind.ANCHOR) messages.send(player, "anchor.unavailable");
+                            return;
+                        }
                     }
+                    completeTeleport(player, target, useSafeSearch, anchor, !bypassCooldown,
+                            flags.recordBack, active.onSuccess);
+                } finally {
+                    active.release();
                 }
-                completeTeleport(player, target, useSafeSearch, anchor, !bypassCooldown,
-                        flags.recordBack, active.onSuccess);
             }
 
             private void fail(String reason) {
-                if (activeTeleports.remove(playerId, active)) loadFailure(player, reason);
+                if (activeTeleports.remove(playerId, active)) {
+                    active.release();
+                    loadFailure(player, reason);
+                }
             }
         };
         if (instant) finish.run();
@@ -562,6 +582,7 @@ public final class TeleportManager implements TeleportApi, Listener {
             return;
         }
 
+        active.release();
         if (active.task != null) active.task.cancel();
         if (reason != null) {
             plugin.getPerformanceMonitor().increment("teleport.warmup_cancelled." + reason.name().toLowerCase(java.util.Locale.ROOT));

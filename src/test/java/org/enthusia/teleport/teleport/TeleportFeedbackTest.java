@@ -111,8 +111,10 @@ final class TeleportFeedbackTest {
             f.lastWarmup(1).run();
             verify(f.world).getChunkAtAsync(6, 6, true, true);
             manager.cancelTeleport(f.id, null);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
             when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
             urgent.complete(mock(org.bukkit.Chunk.class));
+            verify(f.world, never()).addPluginChunkTicket(6, 6, f.plugin);
             f.lastWarmup(2).run();
             verify(f.player, never()).teleport(any(Location.class));
             verify(f.messages, never()).send(f.player, "teleport.load-failed");
@@ -412,6 +414,127 @@ final class TeleportFeedbackTest {
         verify(f.player, never()).teleport(any(Location.class));
         verifyNoInteractions(success);
         verify(f.messages).send(f.player, "teleport.safe-fallback-failed");
+    }
+
+    @Test
+    void coldHomeRetainedAcrossWarmupUntilMove() {
+        var f = new Fixture(2.5);
+        var future = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        var live = new java.util.concurrent.atomic.AtomicBoolean();
+        var held = new java.util.concurrent.atomic.AtomicBoolean();
+        when(f.world.isChunkLoaded(6, 6)).thenAnswer(i -> live.get() || held.get());
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(future);
+        when(f.world.addPluginChunkTicket(6, 6, f.plugin)).thenAnswer(i -> held.compareAndSet(false, true));
+        when(f.world.removePluginChunkTicket(6, 6, f.plugin)).thenAnswer(i -> held.compareAndSet(true, false));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            new TeleportManager(f.plugin).startHomeTeleport(f.player, f.destination, target -> held.get());
+            live.set(true);
+            future.complete(mock(org.bukkit.Chunk.class));
+            live.set(false);
+            f.lastWarmup(1).run();
+            verify(f.player).teleport(f.destination);
+            verify(f.world).removePluginChunkTicket(6, 6, f.plugin);
+        }
+    }
+
+    @Test
+    void slabAtActualFootHeightSupportsHomeButObstructionStillBlocks() {
+        var f = new Fixture(1);
+        var slab = mock(org.bukkit.block.Block.class);
+        var air = mock(org.bukkit.block.Block.class);
+        var shape = mock(org.bukkit.util.VoxelShape.class);
+        var empty = mock(org.bukkit.util.VoxelShape.class);
+        when(f.world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(air);
+        when(f.world.getBlockAt(100, 64, 100)).thenReturn(slab);
+        when(slab.getRelative(any(org.bukkit.block.BlockFace.class))).thenReturn(air);
+        var material = mock(org.bukkit.Material.class);
+        when(material.isSolid()).thenReturn(true);
+        when(slab.getType()).thenReturn(material);
+        when(air.getType()).thenReturn(org.bukkit.Material.AIR);
+        when(slab.getCollisionShape()).thenReturn(shape);
+        when(air.getCollisionShape()).thenReturn(empty);
+        when(shape.getBoundingBoxes()).thenReturn(java.util.List.of(new org.bukkit.util.BoundingBox(0,0,0,1,0.5,1)));
+        var finder = new SafeLocationFinder(0);
+        var point = new Location(f.world, 100.5, 64.5, 100.5);
+        org.junit.jupiter.api.Assertions.assertTrue(finder.isSafeHomeLocation(point));
+        org.junit.jupiter.api.Assertions.assertFalse(finder.isSafeHomeLocation(point.clone().subtract(0, 0.1, 0)));
+        org.junit.jupiter.api.Assertions.assertFalse(finder.isSafeHomeLocation(point.clone().add(0, 0.1, 0)));
+        var data = mock(org.bukkit.block.data.Waterlogged.class);
+        when(slab.getBlockData()).thenReturn(data);
+        when(data.isWaterlogged()).thenReturn(true);
+        org.junit.jupiter.api.Assertions.assertFalse(finder.isSafeHomeLocation(point));
+        when(data.isWaterlogged()).thenReturn(false);
+        when(f.world.getBlockAt(100, 66, 100)).thenReturn(slab);
+        org.junit.jupiter.api.Assertions.assertFalse(finder.isSafeHomeLocation(point));
+    }
+
+    @Test
+    void sharedHomeTicketReleasedOnlyAfterLastCancellation() {
+        var f = new Fixture(2.5);
+        var second = mock(Player.class);
+        var id = UUID.randomUUID();
+        when(second.getUniqueId()).thenReturn(id);
+        when(second.isOnline()).thenReturn(true);
+        when(second.getLocation()).thenReturn(f.destination);
+        when(f.world.addPluginChunkTicket(6, 6, f.plugin)).thenReturn(true);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startHomeTeleport(f.player, f.destination, target -> true);
+            manager.startHomeTeleport(second, f.destination, target -> true);
+            manager.cancelTeleport(f.id, null);
+            verify(f.world, never()).removePluginChunkTicket(6, 6, f.plugin);
+            manager.cancelTeleport(id, null);
+            verify(f.world).addPluginChunkTicket(6, 6, f.plugin);
+            verify(f.world).removePluginChunkTicket(6, 6, f.plugin);
+        }
+    }
+
+    @Test
+    void coldBedWithinFootprintNeverGetsSynchronousTicket() {
+        var f = new Fixture(2.5);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(new java.util.concurrent.CompletableFuture<>());
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startBedTeleport(f.player, f.destination, f.destination, loc -> true);
+            verify(f.world, never()).addPluginChunkTicket(6, 6, f.plugin);
+        }
+    }
+
+    @Test
+    void centeredHomeAtChunkEdgeDoesNotWaitForUntouchedNeighbor() {
+        var f = new Fixture(2.5);
+        when(f.world.isChunkLoaded(5, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(5, 6, true)).thenReturn(new java.util.concurrent.CompletableFuture<>());
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startHomeTeleport(f.player, new Location(f.world, 96.5, 64, 100), loc -> true);
+            verify(f.world, never()).getChunkAtAsync(5, 6, true);
+        }
+    }
+
+    @Test
+    void mixedFloorCannotHideHazardsUnderPartOfPlayer() {
+        var f = new Fixture(1);
+        var air = mock(org.bukkit.block.Block.class);
+        var stone = mock(org.bukkit.block.Block.class);
+        var hot = mock(org.bukkit.block.Block.class);
+        var shape = mock(org.bukkit.util.VoxelShape.class);
+        when(shape.getBoundingBoxes()).thenReturn(java.util.List.of(new org.bukkit.util.BoundingBox(0,0,0,1,1,1)));
+        var empty = mock(org.bukkit.util.VoxelShape.class);
+        when(air.getCollisionShape()).thenReturn(empty);
+        when(stone.getCollisionShape()).thenReturn(shape);
+        when(hot.getCollisionShape()).thenReturn(shape);
+        when(stone.getType()).thenReturn(org.bukkit.Material.STONE);
+        when(hot.getType()).thenReturn(org.bukkit.Material.MAGMA_BLOCK);
+        when(f.world.getBlockAt(anyInt(), anyInt(), anyInt())).thenReturn(air);
+        when(f.world.getBlockAt(99, 63, 100)).thenReturn(stone);
+        when(f.world.getBlockAt(100, 63, 100)).thenReturn(hot);
+        var finder = new SafeLocationFinder(0);
+        org.junit.jupiter.api.Assertions.assertFalse(finder.isSafeHomeLocation(new Location(f.world, 100, 64, 100.5)));
     }
 
     private static final class Fixture {

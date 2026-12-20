@@ -5,6 +5,7 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.Waterlogged;
 
 public class SafeLocationFinder {
 
@@ -144,38 +145,41 @@ public class SafeLocationFinder {
                 || mat == Material.TALL_SEAGRASS;
     }
 
-    /**
-     * Stricter rules for homes:
-     * - Feet + head passable and NOT liquid
-     * - Block under is solid and NOT liquid
-     * - No standing in water or lava
-     */
+    static final double HOME_HALF_WIDTH = 0.3 - 1.0e-6;
+
+    // Homes preserve fractional positions. Test the standing player's actual footprint,
+    // including support from slabs, stairs and carpets and headroom in the third block.
     public boolean isSafeHomeLocation(Location loc) {
         if (loc == null || loc.getWorld() == null) return false;
         World world = loc.getWorld();
-        int x = loc.getBlockX();
-        int y = loc.getBlockY();
-        int z = loc.getBlockZ();
-
-        Block feet = world.getBlockAt(x, y, z);
-        Block head = feet.getRelative(BlockFace.UP);
-        Block below = feet.getRelative(BlockFace.DOWN);
-
-        if (!isPassableNonLiquid(feet.getType())) return false;
-        if (!isPassableNonLiquid(head.getType())) return false;
-        if (!isSolidNonLiquid(below.getType())) return false;
-
-        return true;
-    }
-
-    private boolean isPassableNonLiquid(Material mat) {
-        if (mat == Material.WATER || mat == Material.LAVA) return false;
-        if (mat.isAir()) return true;
-        return !mat.isSolid();
-    }
-
-    private boolean isSolidNonLiquid(Material mat) {
-        if (mat == Material.WATER || mat == Material.LAVA) return false;
-        return mat.isSolid();
+        double epsilon = 1.0e-6;
+        double left = loc.getX() - HOME_HALF_WIDTH, right = loc.getX() + HOME_HALF_WIDTH;
+        double front = loc.getZ() - HOME_HALF_WIDTH, back = loc.getZ() + HOME_HALF_WIDTH;
+        double feet = loc.getY(), top = feet + 1.8 - epsilon;
+        boolean supported = false;
+        for (int x = (int) Math.floor(left); x <= Math.floor(right); x++) {
+            for (int z = (int) Math.floor(front); z <= Math.floor(back); z++) {
+                for (int y = loc.getBlockY() - 1; y <= Math.floor(top); y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    Material type = block.getType();
+                    if (y + 1 > feet + epsilon && (block.isLiquid() || type == Material.WATER
+                            || type == Material.LAVA || type == Material.POWDER_SNOW
+                            || type == Material.FIRE || type == Material.SOUL_FIRE
+                            || (block.getBlockData() instanceof Waterlogged wet && wet.isWaterlogged()))) return false;
+                    for (var box : block.getCollisionShape().getBoundingBoxes()) {
+                        if (x + box.getMaxX() <= left || x + box.getMinX() >= right
+                                || z + box.getMaxZ() <= front || z + box.getMinZ() >= back) continue;
+                        double surface = y + box.getMaxY();
+                        if (surface > feet + epsilon && y + box.getMinY() < top) return false;
+                        if (Math.abs(surface - feet) <= epsilon) {
+                            if (type == Material.MAGMA_BLOCK || type == Material.CACTUS
+                                    || type == Material.CAMPFIRE || type == Material.SOUL_CAMPFIRE) return false;
+                            supported = true;
+                        }
+                    }
+                }
+            }
+        }
+        return supported;
     }
 }
