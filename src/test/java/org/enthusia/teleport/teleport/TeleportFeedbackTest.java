@@ -281,4 +281,18 @@ final class TeleportFeedbackTest {
             return capture.getValue();
         }
     }
+    @Test
+    void homeChunkReadyWhileFuturePending() {
+        var f = new Fixture(2.5);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false, true);
+        when(f.world.getChunkAtAsync(6, 6, true))
+                .thenReturn(new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>());
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startHomeTeleport(f.player, f.destination, ignored -> true);
+            f.lastWarmup(1).run();
+            verify(f.player).teleport(f.destination);
+        }
+    }
 }
