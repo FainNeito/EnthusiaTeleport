@@ -6,10 +6,20 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 final class DestinationChunks {
+    private static final CompletableFuture<Void> NOT_READY = new CompletableFuture<>();
+
     private DestinationChunks() {}
 
     // Null means every block the main-thread validation can inspect is loaded right now.
     static CompletableFuture<Void> load(Location target, int radius, Location bed) {
+        return inspect(target, radius, bed, true);
+    }
+
+    static boolean ready(Location target, int radius, Location bed) {
+        return inspect(target, radius, bed, false) == null;
+    }
+
+    private static CompletableFuture<Void> inspect(Location target, int radius, Location bed, boolean request) {
         if (target == null || target.getWorld() == null) return null;
         World world = target.getWorld();
         if (radius < 0 || radius > 32) throw new IllegalArgumentException("Invalid safety radius");
@@ -20,13 +30,17 @@ final class DestinationChunks {
         var requests = new ArrayList<CompletableFuture<?>>();
         for (int x = left; x <= right; x++) {
             for (int z = top; z <= bottom; z++) {
-                if (!world.isChunkLoaded(x, z)) requests.add(world.getChunkAtAsync(x, z, true));
+                if (!world.isChunkLoaded(x, z)) {
+                    if (!request) return NOT_READY;
+                    requests.add(world.getChunkAtAsync(x, z, true));
+                }
             }
         }
         if (bed != null) {
             int x = bed.getBlockX() >> 4;
             int z = bed.getBlockZ() >> 4;
             if ((x < left || x > right || z < top || z > bottom) && !world.isChunkLoaded(x, z)) {
+                if (!request) return NOT_READY;
                 requests.add(world.getChunkAtAsync(x, z, true));
             }
         }

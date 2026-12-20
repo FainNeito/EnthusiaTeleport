@@ -454,7 +454,8 @@ public final class TeleportManager implements TeleportApi, Listener {
                         fail("chunk request failed");
                         return;
                     }
-                    if (loading == null || loading.isDone()) {
+                    if (loading == null || loading.isDone() || (fixed != null &&
+                            DestinationChunks.ready(fixed.point(), useSafeSearch ? safeFinder.radius() : 0, fixed.bed()))) {
                         prefetch = false;
                         // Re-read dynamic targets after loading. No world access from a worker.
                         target = targetSupplier.get();
