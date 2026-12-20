@@ -18,7 +18,7 @@ Reviewed both home entry points and the shared scheduler. Non-home loads retain 
 
 ## Bed and anchor follow-up
 
-Extend the same bounded loading policy to the bed block plus safe search area and the anchor plus adjacent landings. Route new shortcuts through existing ownership and permission checks. Keep /sethome as the creation command. Regular homes sharing selector names remain reachable via /home sethome <name>.
+Extend the same bounded loading policy to the bed block plus safe search area and the anchor plus adjacent landings. Route new shortcuts through existing ownership and permission checks. Keep /sethome as the creation command. Regular homes sharing selector names remain reachable via /homes <name>.
 
 Base 4be08ec failed the new bed retry and command routing tests and attempted a block read on cold anchor lookup (bed-red.log). Review caught a missing home permission in the draft descriptor. Added explicit checks for both home and anchor. Final offline Maven clean verify passed 141 tests (bed-final.log), including renamed and missing/blocked destination behavior, cold bed validation and adjacent anchor landing. These tests mock Paper. No evidence establishes whether the reported player still has a saved bed. No production changes. Test a renamed bed and a depleted anchor after warmup on a server before deployment.
 

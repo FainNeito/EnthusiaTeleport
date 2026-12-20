@@ -96,7 +96,6 @@ A home:
 ```text
 /home
 /home <name>
-/home sethome [name]
 /home bed [name]
 /home anchor
 /anchor
@@ -104,7 +103,7 @@ A home:
 /delhome <name>
 ```
 
-Use /home sethome to open the home menu or /home sethome <name> to visit a regular home, including one named bed, anchor or sethome. Use /sethome <name> to save a new location. /home bed returns to your most recent saved bed even if renamed. /home bed <name> selects a specific saved bed. /home anchor and /anchor require a charged saved respawn anchor with a safe landing.
+Use /homes to open the home menu or /homes <name> to visit a regular home, including one named bed or anchor. Use /sethome <name> to save a new location. /home bed returns to your most recent saved bed even if renamed. /home bed <name> selects a specific saved bed. /home anchor and /anchor require a charged saved respawn anchor with a safe landing.
 
 `/homes` opens the home GUI, showing each home's name, world, and coordinates. Your saved bed appears as a red bed. Click a destination or type `/homes ` and press Tab to choose a saved name. If a home and bed share a name, `/homes <name>` selects the regular home and `/homes bed <name>` selects the bed. Staff can always use `/ahome <player>` to inspect another player.
 

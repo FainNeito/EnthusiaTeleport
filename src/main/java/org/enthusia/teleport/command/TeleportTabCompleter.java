@@ -128,7 +128,6 @@ public class TeleportTabCompleter implements TabCompleter {
         if (args.length == FIRST_ARGUMENT) {
             var names = new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
             names.add("anchor");
-            names.add("sethome");
             if (player.hasPermission("enthusia.teleport.bed")) names.add("bed");
             plugin.getHomeManager().getHomes(player.getUniqueId()).forEach(home -> names.add(home.getName()));
             String prefix = args[0].toLowerCase(Locale.ROOT);
@@ -137,11 +136,7 @@ public class TeleportTabCompleter implements TabCompleter {
         if (args.length == SECOND_ARGUMENT) {
             if (ignoresEqualCase(args[0], "bed")) return tabHomes(sender, args);
             if (ignoresEqualCase(args[0], "anchor")) return List.of();
-            if (ignoresEqualCase(args[0], "sethome")) return tabDelHome(sender, new String[]{args[1]});
             return filterOptions(List.of("force"), args[1].toLowerCase(Locale.ROOT));
-        }
-        if (args.length == THIRD_ARGUMENT && ignoresEqualCase(args[0], "sethome")) {
-            return filterOptions(List.of("force"), args[2].toLowerCase(Locale.ROOT));
         }
         return List.of();
     }
