@@ -230,6 +230,8 @@ public class EnthusiaTeleportPlugin extends JavaPlugin {
         getCommand("sethome").setExecutor(new SetHomeCommand(this));
         getCommand("sethome").setTabCompleter(tabCompleter);
 
+        getCommand("anchor").setExecutor(new HomeCommand(this));
+        getCommand("anchor").setTabCompleter(tabCompleter);
         getCommand("home").setExecutor(new HomeCommand(this));
         getCommand("home").setTabCompleter(tabCompleter);
 

@@ -52,6 +52,9 @@ public final class AnchorHomeManager implements Listener {
         World world = Bukkit.getWorld(new UUID(saved[0], saved[1]));
         if (world == null) return Optional.empty();
         Location block = new Location(world, saved[2], saved[3], saved[4]);
+        // A cold saved anchor is a candidate. Never load chunks from tab completion or the GUI.
+        if (!world.isRespawnAnchorWorks()) return Optional.empty();
+        if (!world.isChunkLoaded(block.getBlockX() >> 4, block.getBlockZ() >> 4)) return Optional.of(block);
         return charged(block) ? Optional.of(block) : Optional.empty();
     }
 
@@ -62,19 +65,19 @@ public final class AnchorHomeManager implements Listener {
 
     public void teleport(Player player) {
         Location block = available(player).orElse(null);
-        var tp = plugin.getTeleportManager();
-        if (block != null) {
-            // Standing on the anchor itself is safe when there is headroom.
-            for (int[] offset : LANDINGS) {
-                Location target = block.clone().add(offset[0] + 0.5, offset[1], offset[2] + 0.5);
-                if (!tp.getSafeFinder().isSafeHomeLocation(target)) continue;
-                tp.startTeleportGuarded(player, target, false, null, "teleport.warmup-start", null,
-                        landing -> available(player).filter(block::equals).isPresent()
-                                && tp.getSafeFinder().isSafeHomeLocation(landing));
-                return;
-            }
+        if (block == null) {
+            plugin.getMessages().send(player, "anchor.unavailable");
+            return;
         }
-        plugin.getMessages().send(player, "anchor.unavailable");
+        var tp = plugin.getTeleportManager();
+        tp.startAnchorTeleport(player, block, origin -> {
+            if (available(player).filter(origin::equals).isEmpty() || !charged(origin)) return null;
+            for (int[] offset : LANDINGS) {
+                Location target = origin.clone().add(offset[0] + 0.5, offset[1], offset[2] + 0.5);
+                if (tp.getSafeFinder().isSafeHomeLocation(target)) return target;
+            }
+            return null;
+        });
     }
 
     private static final int[][] LANDINGS = {

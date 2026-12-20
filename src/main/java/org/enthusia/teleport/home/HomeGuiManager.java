@@ -259,7 +259,7 @@ public final class HomeGuiManager implements Listener {
             if (!force && !tp.getSafeFinder().isSafeHomeLocation(destination)) {
                 msg.sendClickable(player, "home.unsafe-teleport-warning",
                         "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
-                        Map.of("name", home.getName()), ClickEvent.runCommand("/home " + home.getName() + " force"));
+                        Map.of("name", home.getName()), ClickEvent.runCommand("/home sethome " + home.getName() + " force"));
                 return false;
             }
             return true;

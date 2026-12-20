@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class TeleportManager implements TeleportApi, Listener {
@@ -272,22 +273,29 @@ public final class TeleportManager implements TeleportApi, Listener {
                               String warmupKey,
                               Runnable onSuccess,
                               TeleportFlags flags) {
-        startTeleport(player, new FixedTarget(target, null, ignored -> true), useSafeSearch, anchor, warmupKey, onSuccess, flags);
+        startTeleport(player, new FixedTarget(target, null, Function.identity(), Kind.OTHER), useSafeSearch, anchor, warmupKey, onSuccess, flags);
     }
 
-    private record FixedTarget(Location point, Location bed, Predicate<Location> allowed)
+    private enum Kind { OTHER, HOME, BED, ANCHOR }
+
+    private record FixedTarget(Location point, Location bed, Function<Location, Location> resolve, Kind kind)
             implements Supplier<Location> {
         public Location get() { return point; }
     }
 
     /** The validator owns home-specific feedback and runs only after loading, on the tick thread. */
     public void startHomeTeleport(Player player, Location point, Predicate<Location> valid) {
-        startTeleport(player, new FixedTarget(point, null, valid), false, null,
+        startTeleport(player, new FixedTarget(point, null, loc -> valid.test(loc) ? loc : null, Kind.HOME), false, null,
+                "teleport.warmup-start", null, TeleportFlags.standard());
+    }
+
+    public void startAnchorTeleport(Player player, Location block, Function<Location, Location> landing) {
+        startTeleport(player, new FixedTarget(block, null, landing, Kind.ANCHOR), false, null,
                 "teleport.warmup-start", null, TeleportFlags.standard());
     }
 
     public void startBedTeleport(Player player, Location point, Location bed, Predicate<Location> valid) {
-        startTeleport(player, new FixedTarget(point, bed, valid), true, null,
+        startTeleport(player, new FixedTarget(point, bed, loc -> valid.test(loc) ? loc : null, Kind.BED), true, null,
                 "bed.warmup-start", null, TeleportFlags.standard());
     }
 
@@ -409,10 +417,12 @@ public final class TeleportManager implements TeleportApi, Listener {
                 anchor, onSuccess, cancelOnAnchorCombat);
         activeTeleports.put(playerId, active);
         FixedTarget fixed = targetSupplier instanceof FixedTarget f ? f : null;
+        boolean personal = fixed != null && fixed.kind() != Kind.OTHER;
+        int radius = fixed != null && fixed.kind() == Kind.ANCHOR ? 1 : (useSafeSearch ? safeFinder.radius() : 0);
         CompletableFuture<Void> initialLoad;
         try {
             initialLoad = !instant && fixed != null
-                    ? DestinationChunks.load(fixed.point(), useSafeSearch ? safeFinder.radius() : 0, fixed.bed())
+                    ? DestinationChunks.load(fixed.point(), radius, fixed.bed())
                     : null;
         } catch (RuntimeException error) {
             activeTeleports.remove(playerId, active);
@@ -422,7 +432,43 @@ public final class TeleportManager implements TeleportApi, Listener {
         Runnable finish = new Runnable() {
             private CompletableFuture<Void> loading = initialLoad;
             private boolean prefetch = initialLoad != null;
-            private int remaining = 200;
+            private static final int LIMIT = 200;
+            private static final int PRIORITY_AFTER = 20;
+            private int remaining = LIMIT;
+            private CompletableFuture<?> urgent;
+
+            // Recheck the entire landing area and bed before inspecting any blocks.
+            private void waitForHome() {
+                Location point = fixed.point();
+                if (loading == null) loading = DestinationChunks.load(point, radius, fixed.bed());
+                if (loading == null) return;
+                if (DestinationChunks.ready(point, radius, fixed.bed())) {
+                    loading = null;
+                    return;
+                }
+                if (urgent == null && (loading.isDone() || LIMIT - remaining >= PRIORITY_AFTER)) {
+                    urgent = DestinationChunks.urgent(point, radius, fixed.bed());
+                    if (urgent == null || DestinationChunks.ready(point, radius, fixed.bed())) {
+                        loading = null;
+                        return;
+                    }
+                }
+                if (urgent != null && urgent.isCompletedExceptionally() && loading.isDone()) {
+                    fail(fixed.kind() + " chunk request failed" + diagnostics());
+                }
+            }
+
+            private String diagnostics() {
+                return ", waitedTicks=" + (LIMIT - remaining) + ", normal=" + state(loading)
+                        + ", urgent=" + state(urgent);
+            }
+
+            private String state(CompletableFuture<?> request) {
+                if (request == null) return "none";
+                if (request.isCancelled()) return "cancelled";
+                if (request.isCompletedExceptionally()) return "failed";
+                return request.isDone() ? "completed" : "pending";
+            }
 
             @Override
             public void run() {
@@ -448,13 +494,14 @@ public final class TeleportManager implements TeleportApi, Listener {
 
                 Location target = null;
                 try {
-                    // The speculative warmup request can fail even if the chunk is now ready.
-                    // Recheck once before giving up. Never repeat the actual player teleport.
-                    if (loading != null && loading.isCompletedExceptionally() && !prefetch) {
+                    if (personal) {
+                        target = fixed.point();
+                        waitForHome();
+                        if (activeTeleports.get(playerId) != active) return;
+                    } else if (loading != null && loading.isCompletedExceptionally() && !prefetch) {
                         fail("chunk request failed");
                         return;
-                    }
-                    if (loading == null || loading.isDone() || (fixed != null &&
+                    } else if (loading == null || loading.isDone() || (fixed != null &&
                             DestinationChunks.ready(fixed.point(), useSafeSearch ? safeFinder.radius() : 0, fixed.bed()))) {
                         prefetch = false;
                         // Re-read dynamic targets after loading. No world access from a worker.
@@ -471,14 +518,19 @@ public final class TeleportManager implements TeleportApi, Listener {
                     return;
                 }
                 if (loading != null) {
-                    if (--remaining <= 0) fail("chunk timeout");
-                    else active.task = Bukkit.getScheduler().runTaskLater(plugin, this, 1L);
+                    if (--remaining <= 0) {
+                        fail(personal ? fixed.kind() + " chunk timeout" + diagnostics() : "chunk timeout");
+                    } else active.task = Bukkit.getScheduler().runTaskLater(plugin, this, 1L);
                     return;
                 }
                 if (!activeTeleports.remove(playerId, active)) return;
-                if (fixed != null && !fixed.allowed().test(target)) {
-                    if (fixed.bed() != null) messages.send(player, "teleport.safe-fallback-failed");
-                    return;
+                if (personal) {
+                    target = fixed.resolve().apply(target);
+                    if (target == null) {
+                        if (fixed.kind() == Kind.BED) messages.send(player, "bed.missing");
+                        if (fixed.kind() == Kind.ANCHOR) messages.send(player, "anchor.unavailable");
+                        return;
+                    }
                 }
                 completeTeleport(player, target, useSafeSearch, anchor, !bypassCooldown,
                         flags.recordBack, active.onSuccess);

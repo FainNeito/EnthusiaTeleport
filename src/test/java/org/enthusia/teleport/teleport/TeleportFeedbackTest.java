@@ -23,6 +23,176 @@ import static org.mockito.Mockito.*;
 
 final class TeleportFeedbackTest {
     @Test
+    void anchorWaitsForNeighborBeforeSelectingLanding() {
+        var f = new Fixture(2.5);
+        var block = new Location(f.world, 95, 64, 100);
+        var landing = new Location(f.world, 96.5, 64, 100.5);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(new java.util.concurrent.CompletableFuture<>());
+        when(f.player.teleport(landing)).thenReturn(true);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            new TeleportManager(f.plugin).startAnchorTeleport(f.player, block, origin -> {
+                calls.incrementAndGet();
+                return landing;
+            });
+            var tick = f.lastWarmup(1);
+            tick.run();
+            org.junit.jupiter.api.Assertions.assertEquals(0, calls.get());
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            tick.run();
+            verify(f.player).teleport(landing);
+        }
+    }
+
+    @Test
+    void validColdBedMovesOnceToSafeLanding() {
+        var f = new Fixture(2.5);
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(new java.util.concurrent.CompletableFuture<>());
+        var landing = new Location(f.world, 100.5, 64, 100.5);
+        when(f.player.teleport(landing)).thenReturn(true);
+        try (var bukkit = mockStatic(Bukkit.class);
+             var finders = mockConstruction(SafeLocationFinder.class, (finder, context) ->
+                     when(finder.findSafeTeleportLocation(f.destination)).thenReturn(landing))) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startBedTeleport(f.player, f.destination, f.destination, target -> true);
+            var tick = f.lastWarmup(1);
+            tick.run();
+            verify(finders.constructed().getFirst(), never()).findSafeTeleportLocation(any());
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            tick.run();
+            tick.run();
+            verify(f.player).teleport(landing);
+        }
+    }
+
+    @Test
+    void coldBedRetriesOnlyMissingChunksAndValidatesAfterLoading() {
+        var f = new Fixture(2.5);
+        var bed = new Location(f.world, 112, 64, 100);
+        var pending = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        when(f.world.isChunkLoaded(7, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(7, 6, true)).thenReturn(pending);
+        when(f.world.getChunkAtAsync(7, 6, true, true)).thenReturn(pending);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startBedTeleport(f.player, f.destination, bed, target -> {
+                checks.incrementAndGet();
+                return false;
+            });
+            var tick = f.lastWarmup(1);
+            for (int i = 0; i <= 20; i++) tick.run();
+            verify(f.world).getChunkAtAsync(7, 6, true, true);
+            verify(f.world, never()).getChunkAtAsync(6, 6, true, true);
+            org.junit.jupiter.api.Assertions.assertEquals(0, checks.get());
+            when(f.world.isChunkLoaded(7, 6)).thenReturn(true);
+            tick.run();
+            org.junit.jupiter.api.Assertions.assertEquals(1, checks.get());
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
+    void cancelledPriorityLoadCannotMovePlayerAfterLateCompletion() {
+        var f = new Fixture(2.5);
+        var urgent = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()));
+        when(f.world.getChunkAtAsync(6, 6, true, true)).thenReturn(urgent);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = new TeleportManager(f.plugin);
+            manager.startHomeTeleport(f.player, f.destination, target -> true);
+            f.lastWarmup(1).run();
+            verify(f.world).getChunkAtAsync(6, 6, true, true);
+            manager.cancelTeleport(f.id, null);
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            urgent.complete(mock(org.bukkit.Chunk.class));
+            f.lastWarmup(2).run();
+            verify(f.player, never()).teleport(any(Location.class));
+            verify(f.messages, never()).send(f.player, "teleport.load-failed");
+        }
+    }
+
+    @Test
+    void bothHomeRequestsFailOnceWithoutMovingOrRetrying() {
+        var f = new Fixture(2.5);
+        var failed = java.util.concurrent.CompletableFuture.<org.bukkit.Chunk>failedFuture(new IllegalStateException());
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(failed);
+        when(f.world.getChunkAtAsync(6, 6, true, true)).thenReturn(failed);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startHomeTeleport(f.player, f.destination, target -> true);
+            var tick = f.lastWarmup(1);
+            tick.run();
+            tick.run();
+            verify(f.world).getChunkAtAsync(6, 6, true, true);
+            verify(f.messages).send(f.player, "teleport.load-failed");
+            verify(f.plugin.getLogger()).warning(contains("normal=failed, urgent=failed"));
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
+    void stalledHomeEscalatesOnceAndRevalidatesBeforeMoving() {
+        var f = new Fixture(2.5);
+        var cold = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        var urgent = new java.util.concurrent.CompletableFuture<org.bukkit.Chunk>();
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(cold);
+        when(f.world.getChunkAtAsync(6, 6, true, true)).thenReturn(urgent);
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startHomeTeleport(f.player, f.destination,
+                    target -> checks.incrementAndGet() == 1);
+            var tick = f.lastWarmup(1);
+            for (int i = 0; i < 20; i++) tick.run();
+            verify(f.world, never()).getChunkAtAsync(6, 6, true, true);
+            tick.run();
+            verify(f.world).getChunkAtAsync(6, 6, true, true);
+            org.junit.jupiter.api.Assertions.assertEquals(0, checks.get());
+            when(f.world.isChunkLoaded(6, 6)).thenReturn(true);
+            urgent.complete(mock(org.bukkit.Chunk.class));
+            tick.run();
+            cold.complete(mock(org.bukkit.Chunk.class));
+            tick.run();
+            verify(f.player).teleport(f.destination);
+            org.junit.jupiter.api.Assertions.assertEquals(1, checks.get());
+        }
+    }
+
+    @Test
+    void completedButUnloadedHomeDoesNotFloodPaperOrExtendDeadline() {
+        var f = new Fixture(2.5);
+        var done = java.util.concurrent.CompletableFuture.completedFuture(mock(org.bukkit.Chunk.class));
+        when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(done);
+        when(f.world.getChunkAtAsync(6, 6, true, true)).thenReturn(done);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            new TeleportManager(f.plugin).startHomeTeleport(f.player, f.destination, target -> {
+                throw new AssertionError("validated a cold home");
+            });
+            var tick = f.lastWarmup(1);
+            for (int i = 0; i < 199; i++) tick.run();
+            verify(f.messages, never()).send(f.player, "teleport.load-failed");
+            tick.run();
+            verify(f.messages).send(f.player, "teleport.load-failed");
+            verify(f.world).getChunkAtAsync(6, 6, true);
+            verify(f.world).getChunkAtAsync(6, 6, true, true);
+            verify(f.plugin.getLogger()).warning(contains("urgent=completed"));
+            verify(f.player, never()).teleport(any(Location.class));
+        }
+    }
+
+    @Test
     void homesDoNotReadColdBlocksBeforeWarmupAndRespectDeletedHomes() {
         var f = new Fixture(2.5);
         var homes = mock(org.enthusia.teleport.home.HomeManager.class);
@@ -117,8 +287,9 @@ final class TeleportFeedbackTest {
     void failedChunkRequestDoesNotCheckOrDeleteABed() {
         var f = new Fixture(1.6);
         when(f.world.isChunkLoaded(6, 6)).thenReturn(false);
-        when(f.world.getChunkAtAsync(6, 6, true))
-                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException()));
+        var failure = java.util.concurrent.CompletableFuture.<org.bukkit.Chunk>failedFuture(new IllegalStateException());
+        when(f.world.getChunkAtAsync(6, 6, true)).thenReturn(failure);
+        when(f.world.getChunkAtAsync(6, 6, true, true)).thenReturn(failure);
         try (var bukkit = mockStatic(Bukkit.class)) {
             bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
             var manager = new TeleportManager(f.plugin);

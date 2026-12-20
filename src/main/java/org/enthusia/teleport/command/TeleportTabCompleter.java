@@ -125,25 +125,25 @@ public class TeleportTabCompleter implements TabCompleter {
             return Collections.emptyList();
         }
 
-        HomeManager hm = plugin.getHomeManager();
-
         if (args.length == FIRST_ARGUMENT) {
+            var names = new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+            names.add("anchor");
+            names.add("sethome");
+            if (player.hasPermission("enthusia.teleport.bed")) names.add("bed");
+            plugin.getHomeManager().getHomes(player.getUniqueId()).forEach(home -> names.add(home.getName()));
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            return hm.getHomes(player.getUniqueId()).stream()
-                    .map(Home::getName)
-                    .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(prefix))
-                    .sorted(String.CASE_INSENSITIVE_ORDER)
-                    .collect(Collectors.toList());
+            return names.stream().filter(n -> n.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
         }
-
         if (args.length == SECOND_ARGUMENT) {
-            String second = args[1].toLowerCase(Locale.ROOT);
-            if ("force".startsWith(second)) {
-                return Collections.singletonList("force");
-            }
+            if (ignoresEqualCase(args[0], "bed")) return tabHomes(sender, args);
+            if (ignoresEqualCase(args[0], "anchor")) return List.of();
+            if (ignoresEqualCase(args[0], "sethome")) return tabDelHome(sender, new String[]{args[1]});
+            return filterOptions(List.of("force"), args[1].toLowerCase(Locale.ROOT));
         }
-
-        return Collections.emptyList();
+        if (args.length == THIRD_ARGUMENT && ignoresEqualCase(args[0], "sethome")) {
+            return filterOptions(List.of("force"), args[2].toLowerCase(Locale.ROOT));
+        }
+        return List.of();
     }
 
     private List<String> tabHomes(CommandSender sender, String[] args) {

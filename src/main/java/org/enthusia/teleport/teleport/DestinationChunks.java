@@ -12,14 +12,18 @@ final class DestinationChunks {
 
     // Null means every block the main-thread validation can inspect is loaded right now.
     static CompletableFuture<Void> load(Location target, int radius, Location bed) {
-        return inspect(target, radius, bed, true);
+        return inspect(target, radius, bed, true, false);
+    }
+
+    static CompletableFuture<Void> urgent(Location target, int radius, Location bed) {
+        return inspect(target, radius, bed, true, true);
     }
 
     static boolean ready(Location target, int radius, Location bed) {
-        return inspect(target, radius, bed, false) == null;
+        return inspect(target, radius, bed, false, false) == null;
     }
 
-    private static CompletableFuture<Void> inspect(Location target, int radius, Location bed, boolean request) {
+    private static CompletableFuture<Void> inspect(Location target, int radius, Location bed, boolean request, boolean urgent) {
         if (target == null || target.getWorld() == null) return null;
         World world = target.getWorld();
         if (radius < 0 || radius > 32) throw new IllegalArgumentException("Invalid safety radius");
@@ -32,7 +36,7 @@ final class DestinationChunks {
             for (int z = top; z <= bottom; z++) {
                 if (!world.isChunkLoaded(x, z)) {
                     if (!request) return NOT_READY;
-                    requests.add(world.getChunkAtAsync(x, z, true));
+                    requests.add(urgent ? world.getChunkAtAsync(x, z, true, true) : world.getChunkAtAsync(x, z, true));
                 }
             }
         }
@@ -41,7 +45,7 @@ final class DestinationChunks {
             int z = bed.getBlockZ() >> 4;
             if ((x < left || x > right || z < top || z > bottom) && !world.isChunkLoaded(x, z)) {
                 if (!request) return NOT_READY;
-                requests.add(world.getChunkAtAsync(x, z, true));
+                requests.add(urgent ? world.getChunkAtAsync(x, z, true, true) : world.getChunkAtAsync(x, z, true));
             }
         }
         return requests.isEmpty() ? null : CompletableFuture.allOf(requests.toArray(CompletableFuture[]::new));

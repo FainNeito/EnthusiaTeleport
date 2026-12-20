@@ -31,6 +31,12 @@ public class HomeCommand implements CommandExecutor {
             return true;
         }
 
+        if (ignoresEqualCase(command.getName(), "anchor")) {
+            if (args.length != 0) return false;
+            plugin.getAnchorHomes().teleport(player);
+            return true;
+        }
+
         if (ignoresEqualCase(command.getName(), "homes")) {
             handleHomesCommand(player, args, msg);
             return true;
@@ -56,6 +62,26 @@ public class HomeCommand implements CommandExecutor {
                 return true;
             }
             msg.send(player, "home.specify-name");
+            return true;
+        }
+
+        if (ignoresEqualCase(args[0], "sethome")) {
+            if (args.length == 1) {
+                plugin.getHomeGuiManager().openHomeGui(player);
+                return true;
+            }
+            if (args.length > 3 || (args.length == 3 && !ignoresEqualCase(args[2], "force"))) return false;
+            plugin.getHomeGuiManager().teleportToHome(player, args[1], args.length == 3);
+            return true;
+        }
+        if (ignoresEqualCase(args[0], "bed")) {
+            if (args.length == 1) return plugin.getBedCommand().teleportLatestBed(player);
+            if (args.length == 2) return plugin.getBedCommand().teleportNamedBed(player, args[1]);
+            return false;
+        }
+        if (ignoresEqualCase(args[0], "anchor")) {
+            if (args.length != 1) return false;
+            plugin.getAnchorHomes().teleport(player);
             return true;
         }
 

@@ -1,6 +1,6 @@
 name: EnthusiaTeleport
 main: org.enthusia.teleport.EnthusiaTeleportPlugin
-version: 1.2.15
+version: 1.2.16
 api-version: "1.21"
 author: P2wn
 description: Teleport, home, spawn, and staff utility plugin for Enthusia. Messaging is provided by RoseChat.
@@ -60,7 +60,12 @@ commands:
 
   home:
     description: Teleport to one of your homes or open the home GUI.
-    usage: /home [name|name force]
+    usage: /home [name [force] | sethome <name> [force] | bed [name] | anchor]
+    permission: enthusia.teleport.home
+
+  anchor:
+    description: Teleport to your saved charged respawn anchor.
+    usage: /anchor
     permission: enthusia.teleport.home
 
   homes:
