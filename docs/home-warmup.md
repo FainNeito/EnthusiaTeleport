@@ -15,3 +15,9 @@ SMP 1.2.15 reported two preparation timeouts. The logs did not identify the stat
 Both new tests failed on the base. The stalled request never escalated and the completed-but-unloaded fixture issued 201 requests. Keep the normal warmup request and allow one urgent asynchronous request after 20 waiting ticks or immediately on completion if still cold. Require live readiness. Preserve the 200-poll deadline, combat cancellation, home revalidation and one move attempt. Failure diagnostics include request states and elapsed tick budget without coordinates.
 
 Reviewed both home entry points and the shared scheduler. Non-home loads retain their prior path. Java 25 with Byte Buddy experimental mode, offline Maven clean verify, 134 passed including cancellation during escalation and dual failure. Mocked Paper tests cannot prove live queue behavior. Local build only. Verify cold same-world and cross-world homes and cancellation on Leaf before rollout.
+
+## Bed and anchor follow-up
+
+Extend the same bounded loading policy to the bed block plus safe search area and the anchor plus adjacent landings. Route new shortcuts through existing ownership and permission checks. Keep /sethome as the creation command. Regular homes sharing selector names remain reachable via /home sethome <name>.
+
+Base 4be08ec failed the new bed retry and command routing tests and attempted a block read on cold anchor lookup (bed-red.log). Review caught a missing home permission in the draft descriptor. Added explicit checks for both home and anchor. Final offline Maven clean verify passed 141 tests (bed-final.log), including renamed and missing/blocked destination behavior, cold bed validation and adjacent anchor landing. These tests mock Paper. No evidence establishes whether the reported player still has a saved bed. No production changes. Test a renamed bed and a depleted anchor after warmup on a server before deployment.

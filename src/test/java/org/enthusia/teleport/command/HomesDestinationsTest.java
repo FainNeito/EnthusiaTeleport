@@ -42,6 +42,57 @@ class HomesDestinationsTest {
     }
 
     @Test
+    void savedHomesCanShareShortcutNamesWithoutChangingTheDestination() {
+        var executor = new HomeCommand(plugin);
+        when(command.getName()).thenReturn("home");
+        assertEquals(List.of("anchor", "Base", "bed", "sethome"),
+                tabs.onTabComplete(player, command, "home", new String[]{""}));
+        assertEquals(List.of("Base"), tabs.onTabComplete(player, command, "home", new String[]{"sethome", "ba"}));
+        executor.onCommand(player, command, "home", new String[]{"sethome", "bed", "force"});
+        verify(plugin.getHomeGuiManager()).teleportToHome(player, "bed", true);
+        executor.onCommand(player, command, "home", new String[]{"sethome"});
+        verify(plugin.getHomeGuiManager()).openHomeGui(player);
+        when(player.hasPermission("enthusia.teleport.bed")).thenReturn(false);
+        assertEquals(List.of(), tabs.onTabComplete(player, command, "home", new String[]{"bed", ""}));
+    }
+
+    @Test
+    void bedShortcutUsesRenamedBedAndHonorsPermission() {
+        when(command.getName()).thenReturn("home");
+        var executor = new HomeCommand(plugin);
+        var bed = plugin.getBedHomeManager().getBed(player.getUniqueId(), "Bunk");
+        when(plugin.getBedHomeManager().getMostRecentBed(player.getUniqueId())).thenReturn(bed);
+        var world = mock(org.bukkit.World.class);
+        var plugins = mock(org.bukkit.plugin.PluginManager.class);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
+            bukkit.when(() -> Bukkit.getWorld("world")).thenReturn(world);
+            var bedCommand = new BedCommand(plugin);
+            when(plugin.getBedCommand()).thenReturn(bedCommand);
+            when(plugin.getMessages().raw("bed.warmup-start")).thenReturn("wait");
+            executor.onCommand(player, command, "home", new String[]{"bed"});
+            when(player.hasPermission("enthusia.teleport.bed")).thenReturn(false);
+            executor.onCommand(player, command, "home", new String[]{"bed"});
+            verify(plugin.getMessages()).send(player, "generic.no-permission");
+            var destination = bed.toLocation();
+            verify(plugin.getTeleportManager()).startBedTeleport(eq(player), eq(destination), any(), any());
+        }
+    }
+
+    @Test
+    void singularHomeRoutesBedAndAnchorWithCaseInsensitiveCompletion() {
+        var executor = new HomeCommand(plugin);
+        when(command.getName()).thenReturn("home");
+        executor.onCommand(player, command, "home", new String[]{"BeD", "Bunk"});
+        verify(plugin.getBedCommand()).teleportNamedBed(player, "Bunk");
+        assertEquals(List.of("Bunk"), tabs.onTabComplete(player, command, "home", new String[]{"bed", "Bu"}));
+        executor.onCommand(player, command, "home", new String[]{"AnChOr"});
+        when(command.getName()).thenReturn("anchor");
+        executor.onCommand(player, command, "anchor", new String[0]);
+        verify(plugin.getAnchorHomes(), times(2)).teleport(player);
+    }
+
+    @Test
     void playerCompletesPersonalHomesAndRenamedBedByPrefix() {
         assertEquals(List.of("Base", "Bunk"), tabs.onTabComplete(player, command, "homes", new String[]{"B"}));
         assertEquals(List.of("Bunk"), tabs.onTabComplete(player, command, "homes", new String[]{"bu"}));

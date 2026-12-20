@@ -60,7 +60,12 @@ commands:
 
   home:
     description: Teleport to one of your homes or open the home GUI.
-    usage: /home [name|name force]
+    usage: /home [name [force] | sethome <name> [force] | bed [name] | anchor]
+    permission: enthusia.teleport.home
+
+  anchor:
+    description: Teleport to your saved charged respawn anchor.
+    usage: /anchor
     permission: enthusia.teleport.home
 
   homes:

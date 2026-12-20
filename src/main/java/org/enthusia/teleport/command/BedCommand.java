@@ -68,21 +68,7 @@ public class BedCommand implements CommandExecutor, Listener {
             return true;
         }
 
-        BedHomeManager beds = plugin.getBedHomeManager();
-        if (args.length == 0) {
-            if (isOverLimit(player)) {
-                sendOverLimit(player);
-                return true;
-            }
-            BedHome mostRecent = beds.getMostRecentBed(player.getUniqueId());
-            if (mostRecent == null) {
-                sendOrFallback(msg, player, "bed.not-set", "&cYou do not have a bed home set.");
-                msg.send(player, "bed.setup-tip");
-                return true;
-            }
-            teleportToBed(player, mostRecent);
-            return true;
-        }
+        if (args.length == 0) return teleportLatestBed(player);
 
         String action = args[0].toLowerCase(Locale.ROOT);
         return switch (action) {
@@ -190,6 +176,21 @@ public class BedCommand implements CommandExecutor, Listener {
                 return;
             }
         }
+    }
+
+    public boolean teleportLatestBed(Player player) {
+        if (!player.hasPermission("enthusia.teleport.bed")) {
+            plugin.getMessages().send(player, "generic.no-permission");
+            return true;
+        }
+        BedHome mostRecent = plugin.getBedHomeManager().getMostRecentBed(player.getUniqueId());
+        if (mostRecent == null) {
+            sendOrFallback(plugin.getMessages(), player, "bed.not-set", "&cYou do not have a bed home set.");
+            plugin.getMessages().send(player, "bed.setup-tip");
+            return true;
+        }
+        teleportToBed(player, mostRecent);
+        return true;
     }
 
     public boolean teleportNamedBed(Player player, String name) {

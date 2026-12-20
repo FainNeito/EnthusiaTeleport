@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 final class PluginSurfaceContractTest {
     private static final Set<String> EXPECTED_COMMANDS = Set.of(
             "tpa", "tpask", "tpahere", "tpaccept", "tpyes", "tpadeny", "tpno", "tpacancel", "tpignore",
-            "sethome", "home", "homes", "delhome", "bed", "spawn", "tppos", "tpo", "invsee", "inventorysee",
+            "sethome", "home", "homes", "delhome", "bed", "anchor", "spawn", "tppos", "tpo", "invsee", "inventorysee",
             "endersee", "enderview", "rtp", "top", "back", "eteleport", "ahome"
     );
 
@@ -26,6 +26,8 @@ final class PluginSurfaceContractTest {
         Map<String, Map<String, String>> commands = parseSection(Files.readAllLines(pluginYml), "commands");
 
         assertEquals(new TreeSet<>(EXPECTED_COMMANDS), new TreeSet<>(commands.keySet()));
+        assertEquals("enthusia.teleport.home", commands.get("anchor").get("permission"));
+        assertEquals("enthusia.teleport.home", commands.get("home").get("permission"));
         assertTrue(raw.contains("depend: [CombatLogX]"), "CombatLogX is a hard runtime dependency and must remain explicit");
         var descriptor = new org.bukkit.configuration.file.YamlConfiguration();
         try {
