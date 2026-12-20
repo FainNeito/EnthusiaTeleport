@@ -42,18 +42,51 @@ class HomesDestinationsTest {
     }
 
     @Test
-    void savedHomesCanShareShortcutNamesWithoutChangingTheDestination() {
-        var executor = new HomeCommand(plugin);
+    void homeSuggestionsExcludeTheSetHomeShortcut() {
         when(command.getName()).thenReturn("home");
-        assertEquals(List.of("anchor", "Base", "bed", "sethome"),
+        assertEquals(List.of("anchor", "Base", "bed"),
                 tabs.onTabComplete(player, command, "home", new String[]{""}));
-        assertEquals(List.of("Base"), tabs.onTabComplete(player, command, "home", new String[]{"sethome", "ba"}));
-        executor.onCommand(player, command, "home", new String[]{"sethome", "bed", "force"});
-        verify(plugin.getHomeGuiManager()).teleportToHome(player, "bed", true);
-        executor.onCommand(player, command, "home", new String[]{"sethome"});
-        verify(plugin.getHomeGuiManager()).openHomeGui(player);
+        assertEquals(List.of(), tabs.onTabComplete(player, command, "home", new String[]{"sethome", "ba"}));
+        assertEquals(List.of(), tabs.onTabComplete(player, command, "home", new String[]{"sethome", "bed", ""}));
         when(player.hasPermission("enthusia.teleport.bed")).thenReturn(false);
         assertEquals(List.of(), tabs.onTabComplete(player, command, "home", new String[]{"bed", ""}));
+    }
+
+    @Test
+    void stashIsSuggestedAndSelectedByName() {
+        when(command.getName()).thenReturn("home");
+        var owner = player.getUniqueId();
+        var stash = new Home(owner, "stash", "stash", "world", 1, 2, 3, 0, 0, 1);
+        when(plugin.getHomeManager().getHomes(owner)).thenReturn(List.of(stash));
+        assertEquals(List.of("anchor", "bed", "stash"),
+                tabs.onTabComplete(player, command, "home", new String[]{""}));
+        assertEquals(List.of("stash"), tabs.onTabComplete(player, command, "home", new String[]{"s"}));
+        new HomeCommand(plugin).onCommand(player, command, "home", new String[]{"stash"});
+        verify(plugin.getHomeGuiManager()).teleportToHome(player, "stash", false);
+    }
+
+    @Test
+    void sethomeIsOnlyAnOrdinarySavedName() {
+        var executor = new HomeCommand(plugin);
+        when(command.getName()).thenReturn("home");
+        executor.onCommand(player, command, "home", new String[]{"sethome"});
+        verify(plugin.getHomeGuiManager()).teleportToHome(player, "sethome", false);
+        verify(plugin.getHomeGuiManager(), never()).openHomeGui(player);
+        assertEquals(false, executor.onCommand(player, command, "home", new String[]{"sethome", "Base"}));
+        assertEquals(false, executor.onCommand(player, command, "home", new String[]{"sethome", "bed", "force"}));
+        verifyNoMoreInteractions(plugin.getHomeGuiManager());
+    }
+
+    @Test
+    void unsafeLinksAlwaysTargetRegularHomes() {
+        var executor = new HomeCommand(plugin);
+        when(command.getName()).thenReturn("home");
+        for (String name : List.of("Base", "BeD", "anchor", "sethome")) {
+            String link = HomeGuiManager.forceCommand(name);
+            assertEquals("/home " + (name.equals("BeD") || name.equals("anchor") ? "." : "") + name + " force", link);
+            executor.onCommand(player, command, "home", link.substring(6).split(" "));
+            verify(plugin.getHomeGuiManager()).teleportToHome(player, name, true);
+        }
     }
 
     @Test

@@ -259,11 +259,17 @@ public final class HomeGuiManager implements Listener {
             if (!force && !tp.getSafeFinder().isSafeHomeLocation(destination)) {
                 msg.sendClickable(player, "home.unsafe-teleport-warning",
                         "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
-                        Map.of("name", home.getName()), ClickEvent.runCommand("/home sethome " + home.getName() + " force"));
+                        Map.of("name", home.getName()), ClickEvent.runCommand(forceCommand(home.getName())));
                 return false;
             }
             return true;
         });
+    }
+
+    public static String forceCommand(String name) {
+        // Dots are forbidden in saved names, so the escape cannot shadow a real home.
+        boolean reserved = "bed".equalsIgnoreCase(name) || "anchor".equalsIgnoreCase(name);
+        return "/home " + (reserved ? "." : "") + name + " force";
     }
 
     public void teleportAdminToHome(Player player, OfflinePlayer target, Home home) {

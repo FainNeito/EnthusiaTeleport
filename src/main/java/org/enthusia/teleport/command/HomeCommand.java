@@ -65,15 +65,6 @@ public class HomeCommand implements CommandExecutor {
             return true;
         }
 
-        if (ignoresEqualCase(args[0], "sethome")) {
-            if (args.length == 1) {
-                plugin.getHomeGuiManager().openHomeGui(player);
-                return true;
-            }
-            if (args.length > 3 || (args.length == 3 && !ignoresEqualCase(args[2], "force"))) return false;
-            plugin.getHomeGuiManager().teleportToHome(player, args[1], args.length == 3);
-            return true;
-        }
         if (ignoresEqualCase(args[0], "bed")) {
             if (args.length == 1) return plugin.getBedCommand().teleportLatestBed(player);
             if (args.length == 2) return plugin.getBedCommand().teleportNamedBed(player, args[1]);
@@ -86,8 +77,13 @@ public class HomeCommand implements CommandExecutor {
         }
 
         // /home <name> [force]
+        if (args.length > 2 || (args.length == 2 && !ignoresEqualCase(args[1], "force"))) return false;
+        boolean force = args.length == 2;
         String name = args[0];
-        boolean force = args.length >= 2 && ignoresEqualCase(args[1], "force");
+        // The confirmation link escapes names that would otherwise select a bed or anchor.
+        if (force && (ignoresEqualCase(name, ".bed") || ignoresEqualCase(name, ".anchor"))) {
+            name = name.substring(1);
+        }
 
         plugin.getHomeGuiManager().teleportToHome(player, name, force);
         return true;
