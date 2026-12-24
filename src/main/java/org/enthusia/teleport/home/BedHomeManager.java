@@ -2,6 +2,7 @@ package org.enthusia.teleport.home;
 
 import com.destroystokyo.paper.event.player.PlayerSetSpawnEvent;
 import org.bukkit.Bukkit;
+import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -281,12 +282,16 @@ public final class BedHomeManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockExplosion(BlockExplodeEvent event) {
-        handleDestroyedBlocks(event.blockList());
+        if (destroysBlocks(event.getExplosionResult())) {
+            handleDestroyedBlocks(event.blockList());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityExplosion(EntityExplodeEvent event) {
-        handleDestroyedBlocks(event.blockList());
+        if (destroysBlocks(event.getExplosionResult())) {
+            handleDestroyedBlocks(event.blockList());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -536,6 +541,11 @@ public final class BedHomeManager implements Listener {
         }
         vanillaImportTask = null;
         vanillaImportRunning = false;
+    }
+
+    private static boolean destroysBlocks(ExplosionResult result) {
+        // A wind burst can trigger a bed without removing either half.
+        return result == ExplosionResult.DESTROY || result == ExplosionResult.DESTROY_WITH_DECAY;
     }
 
     private void handleDestroyedBlocks(List<Block> blocks) {
