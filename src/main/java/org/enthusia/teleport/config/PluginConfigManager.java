@@ -26,6 +26,7 @@ public class PluginConfigManager {
     public static final int CURRENT_CONFIG_VERSION = 3;
     public static final int CURRENT_MESSAGES_VERSION = 3;
 
+    private static final String HOME_RANKS = "homes.rank-limits";
     private static final String RTP_RANKS = "rtp.rank-limits";
     private final EnthusiaTeleportPlugin plugin;
     private volatile PluginConfig currentConfig;
@@ -61,7 +62,7 @@ public class PluginConfigManager {
                 ),
                 new PluginConfig.HomeSettings(
                         Math.max(0, config.getInt("homes.default-max", 2)),
-                        parseIntMap(config.getConfigurationSection("homes.rank-limits"))
+                        parseRankLimits(config.getConfigurationSection(HOME_RANKS))
                 ),
                 new PluginConfig.SpawnSettings(
                         config.getBoolean("spawn.use-configured-spawn", true),
@@ -87,7 +88,7 @@ public class PluginConfigManager {
                         config.getInt("rtp.min-z", -7500),
                         config.getInt("rtp.max-z", 7500),
                         config.getInt("rtp.max-uses-default", 0),
-                        parseRtpRanks(config.getConfigurationSection(RTP_RANKS)),
+                        parseRankLimits(config.getConfigurationSection(RTP_RANKS)),
                         Math.max(1, config.getInt("rtp.max-attempts", 30)),
                         new PluginConfig.QueueSettings(
                                 config.getBoolean("rtp.queue.enabled", true),
@@ -165,11 +166,14 @@ public class PluginConfigManager {
             changed = true;
         }
 
-        // The operator may deliberately omit higher or unlimited RTP grants.
+        // The operator may deliberately omit higher or unlimited rank grants.
         // Check once so an absent policy still gets every bundled node.
+        boolean hasHomePolicy = user.isSet(HOME_RANKS);
         boolean hasRtpPolicy = user.isSet(RTP_RANKS);
         for (String key : defaults.getKeys(true)) {
-            if (defaults.isConfigurationSection(key) || (hasRtpPolicy && key.startsWith(RTP_RANKS + "."))) {
+            if (defaults.isConfigurationSection(key)
+                    || (hasHomePolicy && key.startsWith(HOME_RANKS + "."))
+                    || (hasRtpPolicy && key.startsWith(RTP_RANKS + "."))) {
                 continue;
             }
             if (!user.contains(key)) {
@@ -239,24 +243,13 @@ public class PluginConfigManager {
         return blocked;
     }
 
-    private Map<String, Integer> parseIntMap(ConfigurationSection section) {
-        Map<String, Integer> values = new LinkedHashMap<>();
-        if (section == null) {
-            return values;
-        }
-        for (String key : section.getKeys(false)) {
-            values.put(key, section.getInt(key));
-        }
-        return values;
-    }
-
-    private Map<String, Integer> parseRtpRanks(ConfigurationSection section) {
+    private Map<String, Integer> parseRankLimits(ConfigurationSection section) {
         Map<String, Integer> ranks = new LinkedHashMap<>();
         if (section == null) {
             return ranks;
         }
         // Bukkit splits dotted permission nodes into sections. Use full integer leaves;
-        // truncating fractions or overflowing a long could accidentally grant unlimited RTP.
+        // truncating fractions or overflowing a long could accidentally grant a wrong or unlimited allowance.
         for (var entry : section.getValues(true).entrySet()) {
             if (entry.getValue() instanceof Integer limit && !entry.getKey().isBlank()) {
                 ranks.put(entry.getKey(), limit);
