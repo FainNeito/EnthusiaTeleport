@@ -126,6 +126,27 @@ class HomesDestinationsTest {
     }
 
     @Test
+    void overLimitStillAllowsSingularBedAndAnchorButNotRegularHomes() {
+        var executor = new HomeCommand(plugin);
+        when(command.getName()).thenReturn("home");
+        when(plugin.getHomeManager().isOverLimit(player)).thenReturn(true);
+
+        executor.onCommand(player, command, "home", new String[]{"bed"});
+        executor.onCommand(player, command, "home", new String[]{"bed", "Bunk"});
+        executor.onCommand(player, command, "home", new String[]{"anchor"});
+        verify(plugin.getBedCommand()).teleportLatestBed(player);
+        verify(plugin.getBedCommand()).teleportNamedBed(player, "Bunk");
+        verify(plugin.getAnchorHomes()).teleport(player);
+        verify(plugin.getHomeGuiManager(), never()).openLimitGui(player);
+
+        executor.onCommand(player, command, "home", new String[0]);
+        executor.onCommand(player, command, "home", new String[]{"Base"});
+        executor.onCommand(player, command, "home", new String[]{".bed", "force"});
+        verify(plugin.getHomeGuiManager(), times(3)).openLimitGui(player);
+        verify(plugin.getHomeGuiManager(), never()).teleportToHome(eq(player), anyString(), anyBoolean());
+    }
+
+    @Test
     void playerCompletesPersonalHomesAndRenamedBedByPrefix() {
         assertEquals(List.of("Base", "Bunk"), tabs.onTabComplete(player, command, "homes", new String[]{"B"}));
         assertEquals(List.of("Bunk"), tabs.onTabComplete(player, command, "homes", new String[]{"bu"}));
