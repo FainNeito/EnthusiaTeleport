@@ -250,6 +250,37 @@ final class TeleportFeedbackTest {
     }
 
     @Test
+    void bedrockUnsafeHomeShowsTheExactCommandAndRequiresExplicitForce() {
+        var f = new Fixture(2.5);
+        when(f.player.getName()).thenReturn("*Builder");
+        var homes = mock(org.enthusia.teleport.home.HomeManager.class);
+        var home = mock(org.enthusia.teleport.home.Home.class);
+        when(home.getName()).thenReturn("anchor");
+        when(home.toLocation()).thenReturn(f.destination);
+        when(homes.getHome(f.id, "anchor")).thenReturn(home);
+        when(f.plugin.getHomeManager()).thenReturn(homes);
+        var finder = mock(SafeLocationFinder.class);
+        when(finder.isSafeHomeLocation(f.destination)).thenReturn(false, false);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::getScheduler).thenReturn(f.scheduler);
+            var manager = spy(new TeleportManager(f.plugin));
+            doReturn(finder).when(manager).getSafeFinder();
+            when(f.plugin.getTeleportManager()).thenReturn(manager);
+            var gui = new org.enthusia.teleport.home.HomeGuiManager(f.plugin);
+            gui.teleportToHome(f.player, "anchor", false);
+            verifyNoInteractions(finder);
+            f.lastWarmup(1).run();
+            verify(f.messages).send(f.player, "home.unsafe-teleport-bedrock",
+                    Map.of("name", "anchor", "command", "/home .anchor force"));
+            verify(f.messages, never()).sendClickable(any(), anyString(), anyString(), anyMap(), any());
+            verify(f.player, never()).teleport(any(Location.class));
+            gui.teleportToHome(f.player, "anchor", true);
+            f.lastWarmup(2).run();
+            verify(f.player).teleport(f.destination);
+        }
+    }
+
+    @Test
     void homeRecoversWhenPrefetchFailedButChunkIsReadyByWarmupEnd() {
         var f = new Fixture(2.5);
         when(f.world.isChunkLoaded(6, 6)).thenReturn(false, true);
