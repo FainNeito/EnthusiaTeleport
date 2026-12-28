@@ -73,8 +73,20 @@ final class FullThemeTest {
             assertEquals(stock, messages.raw(key), key);
             inspected++;
         }
-        assertEquals(122, inspected);
+        assertEquals(123, inspected);
         assertEquals(yaml.getValues(true).keySet(), saved().getValues(true).keySet());
+    }
+
+    @Test
+    void existingMessageFilesGainTheBedrockCommandWithoutChangingTheJavaPrompt() throws Exception {
+        var yaml = defaults();
+        yaml.set("home.unsafe-teleport-bedrock", null);
+        yaml.set("home.unsafe-teleport-warning", "Custom Java warning");
+        var messages = install(yaml);
+        var warning = emitted(p -> messages.send(p, "home.unsafe-teleport-bedrock",
+                Map.of("name", "base", "command", "/home base force")));
+        assertEquals("Your home base is unsafe. To teleport anyway, type /home base force", PLAIN.serialize(warning));
+        assertEquals("Custom Java warning", saved().getString("home.unsafe-teleport-warning"));
     }
 
     @Test

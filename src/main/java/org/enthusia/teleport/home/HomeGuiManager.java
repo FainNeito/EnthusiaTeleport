@@ -257,9 +257,17 @@ public final class HomeGuiManager implements Listener {
                 return false;
             }
             if (!force && !tp.getSafeFinder().isSafeHomeLocation(destination)) {
-                msg.sendClickable(player, "home.unsafe-teleport-warning",
-                        "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
-                        Map.of("name", home.getName()), ClickEvent.runCommand(forceCommand(home.getName())));
+                String command = forceCommand(home.getName());
+                // Floodgate accounts on Enthusia use the * prefix. Bedrock cannot run chat links.
+                String playerName = player.getName();
+                if (playerName != null && playerName.startsWith("*")) {
+                    msg.send(player, "home.unsafe-teleport-bedrock",
+                            Map.of("name", home.getName(), "command", command));
+                } else {
+                    msg.sendClickable(player, "home.unsafe-teleport-warning",
+                            "&cYour home &e{name}&c is unsafe. &e[Teleport anyway]",
+                            Map.of("name", home.getName()), ClickEvent.runCommand(command));
+                }
                 return false;
             }
             return true;
